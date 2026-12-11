@@ -17,7 +17,8 @@ async function refresh() {
 }
 
 async function save() {
-  await chrome.storage.local.set({ names: $("names").value });
+  const names = [...new Set($("names").value.split(",").map(n => n.trim()).filter(Boolean))].join(", ");
+  await chrome.storage.local.set({ names });
   $("saved").textContent = "Saved ✓";
   clearTimeout(savedTimer);
   savedTimer = setTimeout(() => ($("saved").textContent = ""), 1500);
@@ -36,7 +37,7 @@ $("listen").onclick = async () => {
       await chrome.windows.remove(current.windowId).catch(() => {});
       return refresh();
     }
-    if (!$("names").value.trim()) throw new Error("Type your name first.");
+    if (!$("names").value.trim()) throw new Error("Add at least one name first.");
     await save();
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.url?.startsWith("https://meet.google.com/")) throw new Error("Open your Google Meet tab first, then click here.");

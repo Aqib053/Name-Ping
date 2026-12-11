@@ -31,3 +31,9 @@ chrome.runtime.onMessage.addListener((m, sender) => {
   if (m.type === "left") { chrome.action.setBadgeText({ tabId: sender.tab.id, text: "" }); left(sender.tab.id); }
 });
 chrome.tabs.onRemoved.addListener(left);
+
+// First install: open a small setup window so the user can type their name.
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason === "install")
+    chrome.windows.create({ url: "setup.html", type: "popup", width: 480, height: 560 });
+});
