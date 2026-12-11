@@ -37,8 +37,8 @@ setInterval(() => {
 addEventListener("pagehide", () => { if (inCall) chrome.runtime.sendMessage({ type: "left" }); });
 
 // In-page banner with buttons: used on join ("Start listening?") and after a ping ("Are you listening?").
-let promptHost;
-function hidePrompt() { promptHost?.remove(); promptHost = null; }
+let promptHost, promptTimer;
+function hidePrompt() { clearTimeout(promptTimer); promptHost?.remove(); promptHost = null; }
 function showBanner(text, buttons, autoHideMs) {
   hidePrompt();
   promptHost = document.createElement("div");
@@ -63,7 +63,7 @@ function showBanner(text, buttons, autoHideMs) {
     root.querySelector(".box").appendChild(btn);
   }
   document.documentElement.appendChild(promptHost);
-  if (autoHideMs) setTimeout(hidePrompt, autoHideMs);
+  if (autoHideMs) promptTimer = setTimeout(hidePrompt, autoHideMs);
 }
 function showPrompt() {
   showBanner("Meeting started. Listen for your name?", [
