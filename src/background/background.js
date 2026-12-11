@@ -4,9 +4,9 @@ async function ping(source, text) {
   if (Date.now() - lastPing < 8000) return;
   await chrome.storage.session.set({ lastPing: Date.now() });
   chrome.notifications.create({
-    type: "basic", iconUrl: "icons/icon128.png", priority: 2, requireInteraction: true,
+    type: "basic", iconUrl: chrome.runtime.getURL("icons/icon128.png"), priority: 2, requireInteraction: true,
     title: "Someone said your name (" + source + ")", message: text
-  });
+  }).catch(() => {});   // never let a notification problem stop the beep
   if (await chrome.offscreen.hasDocument()) chrome.runtime.sendMessage({ type: "beep" });
   else await chrome.offscreen.createDocument({ url: "src/sound/sound.html", reasons: ["AUDIO_PLAYBACK"], justification: "Play alert sound" });
 }
