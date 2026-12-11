@@ -1,6 +1,30 @@
-<!doctype html><meta charset="utf-8"><title>Name Ping is listening</title>
-<body style="font:13px sans-serif">
-<p id="status">Starting...</p>
-<p>Keep this window open (you can minimise it).</p>
-<p id="heard" style="color:#555"></p>
-<script src="/src/lib/matcher.js"></script><script src="listener.js"></script>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Name Ping is listening</title>
+<link rel="stylesheet" href="/src/shared/styles.css">
+</head>
+<body class="listener">
+  <h1>Name Ping is listening</h1>
+  <p class="meta">Keep this window open. You can minimise it.</p>
+
+  <dl class="rows">
+    <dt>Meeting audio</dt>
+    <dd id="audio">Starting</dd>
+    <div class="meter" aria-hidden="true"><div id="level"></div></div>
+
+    <dt>Speech recognition</dt>
+    <dd id="rec">Starting</dd>
+
+    <dt>Last heard</dt>
+    <dd id="heard">Nothing yet</dd>
+  </dl>
+
+  <p id="err" class="msg" role="status"></p>
+
+  <script src="/src/lib/matcher.js"></script>
+  <script src="listener.js"></script>
+</body>
+</html>

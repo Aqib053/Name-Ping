@@ -3,13 +3,23 @@ let names = "", last = 0;
 chrome.storage.local.get("names").then(d => (names = d.names || ""));
 chrome.storage.onChanged.addListener(c => { if (c.names) names = c.names.newValue; });
 
+// A hit is "new" if we have not seen the same words around it before.
+const seen = new Set();
+let baseline = true;           // first look at the captions only records history, it does not ring
 setInterval(() => {
   const box = document.querySelector('[role="region"][aria-label*="aption" i]');
-  if (!box || !names) { last = 0; return; }
+  if (!box || !names) { baseline = true; seen.clear(); return; }
   const text = box.innerText;
-  const n = countNames(text, names);
-  if (n > last) chrome.runtime.sendMessage({ type: "heard", source: "captions", text: text.slice(-200) });
-  last = n;
+  let fresh = false;
+  for (const h of findNames(text, names)) {
+    const key = h.ctx + "|" + h.word;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    fresh = true;
+  }
+  if (fresh && !baseline) chrome.runtime.sendMessage({ type: "heard", source: "captions", text: text.slice(-200) });
+  baseline = false;
+  if (seen.size > 200) seen.clear();
 }, 700);
 
 // Tell the extension when you join or leave a call.
