@@ -1,4 +1,8 @@
-async function ping(source, text) {
+const SNOOZE_MS = 2 * 60 * 1000;
+async function ping(source, text, tabId) {
+  // "Yes, I'm here" silences alerts for 2 minutes. Test pings always go through.
+  const { snoozeUntil = 0 } = await chrome.storage.session.get("snoozeUntil");
+  if (source !== "test" && Date.now() < snoozeUntil) return;
   // One alert per 3 seconds, so captions and audio do not both ring.
   const { lastPing = 0 } = await chrome.storage.session.get("lastPing");
   if (Date.now() - lastPing < 3000) return;
@@ -7,10 +11,23 @@ async function ping(source, text) {
     type: "basic", iconUrl: chrome.runtime.getURL("icons/icon128.png"), priority: 2, requireInteraction: true,
     title: "Someone said your name (" + source + ")", message: text
   }).catch(() => {});   // never let a notification problem stop the beep
+  askOnTab(tabId);
   if (await chrome.offscreen.hasDocument()) chrome.runtime.sendMessage({ type: "beep" });
   else await chrome.offscreen.createDocument({ url: "src/sound/sound.html", reasons: ["AUDIO_PLAYBACK"], justification: "Play alert sound" });
 }
-chrome.runtime.onMessage.addListener(m => { if (m.type === "heard") ping(m.source, m.text); });
+// Ask on the meeting tab: "Are you listening?"
+async function askOnTab(tabId) {
+  if (!tabId) {
+    const { listener } = await chrome.storage.session.get("listener");
+    tabId = listener?.tabId;
+  }
+  if (!tabId) tabId = (await chrome.tabs.query({ url: "https://meet.google.com/*", active: true }))[0]?.id;
+  if (tabId) chrome.tabs.sendMessage(tabId, { type: "ask" }).catch(() => {});
+}
+chrome.runtime.onMessage.addListener((m, sender) => {
+  if (m.type === "heard") ping(m.source, m.text, sender.tab?.id);
+  if (m.type === "snooze") chrome.storage.session.set({ snoozeUntil: Date.now() + SNOOZE_MS });
+});
 
 // Remind on join; stop the listener on leave or tab close.
 async function joined(tabId) {

@@ -36,10 +36,10 @@ setInterval(() => {
 }, 1000);
 addEventListener("pagehide", () => { if (inCall) chrome.runtime.sendMessage({ type: "left" }); });
 
-// In-page prompt shown when you join: asks if you want Name Ping to listen.
+// In-page banner with buttons: used on join ("Start listening?") and after a ping ("Are you listening?").
 let promptHost;
 function hidePrompt() { promptHost?.remove(); promptHost = null; }
-function showPrompt() {
+function showBanner(text, buttons, autoHideMs) {
   hidePrompt();
   promptHost = document.createElement("div");
   const root = promptHost.attachShadow({ mode: "closed" });
@@ -54,21 +54,36 @@ function showPrompt() {
       .go { background: #f08a4b; color: #1a1612; font-weight: 600; }
       .no { background: transparent; color: #c9c0b6; }
     </style>
-    <div class="box" role="dialog" aria-label="Name Ping">
-      <span><b>Name Ping:</b> <span id="t">Meeting started. Listen for your name?</span></span>
-      <button class="go" id="go">Start listening</button>
-      <button class="no" id="no">Not now</button>
-    </div>`;
-  root.getElementById("no").onclick = hidePrompt;
-  root.getElementById("go").onclick = async () => {
-    const r = await chrome.runtime.sendMessage({ type: "openPopup" }).catch(() => null);
-    if (r?.ok) return hidePrompt();
-    root.getElementById("t").textContent = "Click the Name Ping icon in the toolbar, then Start listening.";
-    root.getElementById("go").remove();
-  };
+    <div class="box" role="dialog" aria-label="Name Ping"><span><b>Name Ping:</b> <span id="t"></span></span></div>`;
+  root.getElementById("t").textContent = text;
+  for (const b of buttons) {
+    const btn = document.createElement("button");
+    btn.className = b.cls; btn.textContent = b.label;
+    btn.onclick = () => b.onClick(root);
+    root.querySelector(".box").appendChild(btn);
+  }
   document.documentElement.appendChild(promptHost);
-  setTimeout(hidePrompt, 30000);
+  if (autoHideMs) setTimeout(hidePrompt, autoHideMs);
 }
+function showPrompt() {
+  showBanner("Meeting started. Listen for your name?", [
+    { label: "Start listening", cls: "go", onClick: async root => {
+      const r = await chrome.runtime.sendMessage({ type: "openPopup" }).catch(() => null);
+      if (r?.ok) return hidePrompt();
+      root.getElementById("t").textContent = "Click the Name Ping icon in the toolbar, then Start listening.";
+      root.querySelector(".go").remove();
+    } },
+    { label: "Not now", cls: "no", onClick: hidePrompt }
+  ], 30000);
+}
+// After a ping: Yes = quiet for 2 minutes. No answer or No = it keeps ringing on every mention.
+chrome.runtime.onMessage.addListener(m => {
+  if (m.type !== "ask") return;
+  showBanner("Someone said your name. Are you listening?", [
+    { label: "Yes, I'm here", cls: "go", onClick: () => { chrome.runtime.sendMessage({ type: "snooze" }); hidePrompt(); } },
+    { label: "No", cls: "no", onClick: hidePrompt }
+  ]);
+});
 
 // Small status pill while audio mode runs, so you can see what it hears.
 let pill, pillBody, pillTimer;
