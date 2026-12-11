@@ -2,8 +2,12 @@
 // This page shows each stage so a failure is easy to find:
 // 1) is audio arriving?  2) is speech recognition running?  3) what did it hear?
 const $ = id => document.getElementById(id);
-const say = (id, text) => ($(id).textContent = text);
-const fail = text => { $("err").textContent = text; };
+const state = { sent: "", names: "", audio: "Starting", rec: "Waiting", heard: "", err: "" };
+const say = (id, text) => { $(id).textContent = text; state[id] = text; send(); };
+const fail = text => { $("err").textContent = text; state.err = text; send(); };
+// Mirror the state onto the Meet tab, and repeat every 2s so the tab knows we are alive.
+const send = () => chrome.runtime.sendMessage({ type: "status", ...state }).catch(() => {});
+setInterval(send, 2000);
 
 const ERRORS = {
   "not-allowed": "Chrome blocked speech recognition. If it asks for the microphone, click Allow.",
@@ -31,10 +35,16 @@ function watchLevel(ctx, source) {
   }, 120);
 }
 
+// Close this window when the meeting tab is gone, so no helper windows are left behind.
+const closeSelf = () => chrome.windows.getCurrent().then(w => chrome.windows.remove(w.id)).catch(() => window.close());
+const meetTab = +new URLSearchParams(location.search).get("tab");
+if (meetTab) setInterval(() => chrome.tabs.get(meetTab).catch(closeSelf), 3000);
+
 async function main() {
   const { names = "" } = await chrome.storage.local.get("names");
   if (!names.trim()) return fail("Add your name in the Name Ping popup first.");
 
+  state.names = names;
   const id = new URLSearchParams(location.search).get("id");
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: id } }
@@ -63,9 +73,12 @@ async function main() {
   rec.onresult = e => {
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const text = e.results[i][0].transcript;
-      say("heard", text.slice(-160));
       const n = Math.max(...Array.from(e.results[i], a => countNames(a.transcript, names)));
-      if (n > (counts[i] || 0)) chrome.runtime.sendMessage({ type: "heard", source: "audio", text });
+      say("heard", text.slice(-160) + (n ? "  [name found]" : ""));
+      if (n > (counts[i] || 0)) {
+        chrome.runtime.sendMessage({ type: "heard", source: "audio", text }).catch(() => {});
+        state.sent = (+state.sent || 0) + 1; send();
+      }
       counts[i] = n;
     }
   };
@@ -86,7 +99,7 @@ async function main() {
     say("rec", "Restarting");
     setTimeout(start, 300);
   };
-  track.onended = () => say("audio", "Meeting audio ended");
+  track.onended = () => { say("audio", "Meeting audio ended"); setTimeout(closeSelf, 1500); };
   say("rec", "Starting");
   start();
 }

@@ -42,7 +42,7 @@ $("listen").onclick = async () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.url?.startsWith("https://meet.google.com/")) throw new Error("Open your Google Meet tab first, then click here.");
     const id = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
-    const win = await chrome.windows.create({ url: "src/listener/listener.html?id=" + id, type: "popup", width: 380, height: 300 });
+    const win = await chrome.windows.create({ url: "src/listener/listener.html?id=" + id + "&tab=" + tab.id, type: "popup", width: 380, height: 300 });
     await chrome.storage.session.set({ listener: { tabId: tab.id, windowId: win.id } });
     chrome.action.setBadgeText({ tabId: tab.id, text: "" });
     window.close();                                  // started: get out of the way
