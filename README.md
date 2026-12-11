@@ -2,7 +2,7 @@
 
 A Chrome extension that pings you when someone says your name in a **live Google Meet**, so you don't get caught off guard while muted or distracted.
 
-> **Status:** early version (v0.2.0). Not yet tested in many live calls. Expect rough edges.
+> **Status:** early version (v0.2.1). Not yet tested in many live calls. Expect rough edges.
 
 ## How it works
 

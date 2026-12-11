@@ -4,7 +4,7 @@ async function ping(source, text) {
   if (Date.now() - lastPing < 8000) return;
   await chrome.storage.session.set({ lastPing: Date.now() });
   chrome.notifications.create({
-    type: "basic", iconUrl: "icon.png", priority: 2, requireInteraction: true,
+    type: "basic", iconUrl: "icons/icon128.png", priority: 2, requireInteraction: true,
     title: "Someone said your name (" + source + ")", message: text
   });
   if (await chrome.offscreen.hasDocument()) chrome.runtime.sendMessage({ type: "beep" });
@@ -16,7 +16,7 @@ chrome.runtime.onMessage.addListener(m => { if (m.type === "heard") ping(m.sourc
 async function joined(tabId) {
   chrome.action.setBadgeText({ tabId, text: "ON?" });
   chrome.notifications.create("join", {
-    type: "basic", iconUrl: "icon.png", title: "Meeting started",
+    type: "basic", iconUrl: "icons/icon128.png", title: "Meeting started",
     message: "Click the Name Ping icon, then 'Listen to audio'."
   });
 }
