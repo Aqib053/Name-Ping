@@ -81,8 +81,9 @@ function showPrompt() {
   ], 30000);
 }
 // After a ping: Yes = quiet for 2 minutes. No answer or No = it keeps ringing on every mention.
-chrome.runtime.onMessage.addListener(m => {
+chrome.runtime.onMessage.addListener((m, _sender, reply) => {
   if (m.type !== "ask") return;
+  reply({ shown: true });
   showBanner("Someone said your name. Are you listening?", [
     { label: "Yes, I'm here", cls: "go", onClick: () => { chrome.runtime.sendMessage({ type: "snooze" }); hidePrompt(); } },
     { label: "No", cls: "no", onClick: hidePrompt }
