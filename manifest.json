@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Name Ping for Meet",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "minimum_chrome_version": "139",
   "permissions": [
     "storage",
@@ -11,10 +11,10 @@
     "activeTab"
   ],
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "src/background/background.js"
   },
   "action": {
-    "default_popup": "popup.html",
+    "default_popup": "src/popup/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -27,8 +27,8 @@
         "https://meet.google.com/*"
       ],
       "js": [
-        "matcher.js",
-        "content.js"
+        "src/lib/matcher.js",
+        "src/content/content.js"
       ]
     }
   ],
@@ -37,5 +37,5 @@
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
-  "options_page": "setup.html"
+  "options_page": "src/setup/setup.html"
 }
