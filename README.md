@@ -1,67 +1,117 @@
 # Name Ping for Meet
 
-A Chrome extension that pings you when someone says your name in a **live Google Meet**, so you don't get caught off guard while muted or distracted.
+A Chrome extension that beeps and shows a notification when someone says your name in a live Google Meet. Use it when you are muted or not paying attention and want to know the moment you are called.
 
-> **Status:** early version (v0.2.1). Not yet tested in many live calls. Expect rough edges.
+> Early version (v0.3.1). It has not been tested in many live calls yet.
 
-## How it works
+## Download
 
-1. You save your name and spelling variants (e.g. `Aqib, Akib, Aaqib`).
-2. When you join a Meet, the extension reminds you to start listening.
-3. Two sources are checked for your name:
-   - **Captions:** reads Meet's caption text (works only when captions are on).
-   - **Meeting audio:** captures the Meet tab's audio and runs Chrome's speech recognition on it (works with captions off).
-4. On a match you get three beeps and a notification showing what was heard. Alerts are limited to one every 8 seconds.
-5. When you leave the call or close the tab, the audio listener stops.
+Pick one way.
 
-Names of 5+ letters tolerate one wrong letter, so small caption mistakes still match. Shorter names must match exactly.
+**Option 1: ZIP (easiest)**
+1. On this page, click the green **Code** button, then **Download ZIP**.
+2. Unzip the file. You get a folder called `Name-Ping-main`.
 
-## Install (developer mode)
+**Option 2: Git**
+```
+git clone https://github.com/Aqib053/Name-Ping.git
+```
 
-1. Clone or download this repo.
-2. Open `chrome://extensions` and turn on **Developer mode**.
-3. Click **Load unpacked** and select this folder.
-4. Open a Google Meet tab (reload it if it was already open).
+You need Google Chrome 139 or newer.
 
-Requires Chrome 139 or newer.
+## Install in Chrome
 
-## Use
+1. Open `chrome://extensions` in Chrome.
+2. Turn on **Developer mode** (top right).
+3. Click **Load unpacked**.
+4. Select the unzipped folder. Choose the folder that contains `manifest.json`.
+5. Name Ping now appears in the list. Click the puzzle-piece icon in the toolbar and pin it.
 
-1. Join a Meet call. You'll get a "Meeting started" notification and the icon shows **ON?**.
-2. Click the extension icon, enter your names, and press **Save**.
-3. Press **Listen to audio**. A small listener window opens; keep it open (minimising is fine).
-4. Use **Test ping** to check that the sound and notification work.
+## First time setup
 
-Chrome requires a click before an extension can capture tab audio, so listening can't start silently.
+A small window opens by itself right after install.
 
-## Files
+1. Type your name and any spellings captions might use, for example `Aqib, Akib`.
+2. Click **Save and close**.
 
-| File | Purpose |
-|---|---|
-| `manifest.json` | Extension config and permissions |
-| `content.js` | Reads captions; detects join and leave |
-| `listener.html` / `listener.js` | Turns tab audio into text |
-| `matcher.js` | Finds your name in text |
-| `background.js` | Alerts, join reminder, auto-stop |
-| `sound.html` / `sound.js` | Plays the beep |
-| `popup.html` / `popup.js` | Save names, start listening |
+<img src="docs/images/setup-window.png" alt="The setup window with a box to type your names" width="360">
+
+You can change the names later in the extension popup.
+
+## Use it in a meeting
+
+Name Ping lives in the top right corner of Chrome, next to the address bar. Click its icon to open the popup. You can see your names there and change them any time.
+
+<img src="docs/images/popup-corner.png" alt="The Name Ping icon in the Chrome toolbar and its popup with a box for your names and a Start listening button" width="360">
+
+1. Open Google Meet and join your call. If Meet was already open, reload the tab first.
+2. Click the Name Ping icon in the top right corner of Chrome.
+3. Check your names in the box. Click **Start listening**. A small listener window opens. Keep it open. You can minimise it.
+4. Carry on with your work. When someone says your name, you hear three beeps and see a notification with what was said.
+5. Click **Send a test ping** any time to check that sound and notifications work.
+
+When you leave the call or close the Meet tab, listening stops by itself.
+
+Chrome only allows tab audio to be captured after you click, so listening can never start on its own.
+
+## How it hears your name
+
+- **Captions:** if Meet captions are on, Name Ping reads the caption text.
+- **Meeting audio:** if captions are off, it takes the sound of the Meet tab and turns it into text with Chrome's speech recognition.
+
+Both run together. A name of 5 letters or more can be one letter off, so small spelling mistakes still match. Alerts are limited to one every 8 seconds.
 
 ## Privacy
 
-- Your names are stored locally in the browser. No server and no account.
-- Audio mode uses Chrome's built-in speech recognition, which **may send meeting audio to Google**. Check your organisation's meeting and data rules before using it in work calls.
-- Nothing is recorded or saved.
+**Stays on your computer**
+- Your names are saved in your browser only.
+- No account, no server, no tracking, no ads.
+- Nothing is recorded. Audio and text are not saved anywhere.
+
+**Check before using at work**
+- Audio mode uses Chrome's built-in speech recognition. Chrome may send the meeting audio to Google to turn it into text.
+- If your meetings are confidential, ask your company first, or leave audio mode off and use captions only.
+- Other people in the call are not told that you are using it.
+
+**Why each permission is needed**
+
+| Permission | Reason |
+|---|---|
+| `meet.google.com` pages | Read captions and notice when you join or leave a call |
+| `tabCapture` | Take the sound of the Meet tab for audio mode |
+| `notifications` | Show the alert |
+| `storage` | Remember your names |
+| `offscreen` | Play the beep |
+| `activeTab` | Work on the tab you click from |
+
+## Folder layout
+
+```
+Name-Ping/
+├── manifest.json          Extension settings and permissions
+├── icons/                 Toolbar and notification icons
+├── docs/images/           Screenshots used in this README
+└── src/
+    ├── background/        Alerts, join reminder, first-run window
+    ├── content/           Reads Meet captions, detects join and leave
+    ├── lib/               Name matching
+    ├── listener/          Turns meeting audio into text
+    ├── popup/             The toolbar popup
+    ├── setup/             First-run setup page
+    ├── sound/             Plays the beep
+    └── shared/            Styles used by the popup and setup page
+```
 
 ## Known limits
 
-- Google Meet only (no Zoom or Teams yet).
-- Caption detection depends on Meet's page layout and may break if it changes.
+- Google Meet only. No Zoom or Teams yet.
+- Caption reading depends on how Meet's page is built, so a Meet update can break it.
 - Join detection looks for the English "Leave call" button.
-- Alerts ring on the laptop only (no phone alerts yet).
+- Alerts ring on the computer only, not on your phone.
 
 ## Roadmap
 
-- Show the last 30-60 seconds of conversation when you're pinged
-- Ring only when you're being asked something
+- Show the last 30 to 60 seconds of the conversation when you are pinged
+- Ring only when you are asked a question
 - Phone alerts
-- Zoom and Teams support
+- Zoom and Teams

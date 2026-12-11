@@ -8,7 +8,7 @@ async function ping(source, text) {
     title: "Someone said your name (" + source + ")", message: text
   });
   if (await chrome.offscreen.hasDocument()) chrome.runtime.sendMessage({ type: "beep" });
-  else await chrome.offscreen.createDocument({ url: "sound.html", reasons: ["AUDIO_PLAYBACK"], justification: "Play alert sound" });
+  else await chrome.offscreen.createDocument({ url: "src/sound/sound.html", reasons: ["AUDIO_PLAYBACK"], justification: "Play alert sound" });
 }
 chrome.runtime.onMessage.addListener(m => { if (m.type === "heard") ping(m.source, m.text); });
 
@@ -35,5 +35,5 @@ chrome.tabs.onRemoved.addListener(left);
 // First install: open a small setup window so the user can type their name.
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason === "install")
-    chrome.windows.create({ url: "setup.html", type: "popup", width: 480, height: 560 });
+    chrome.windows.create({ url: "src/setup/setup.html", type: "popup", width: 480, height: 560 });
 });
