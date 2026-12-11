@@ -1,7 +1,31 @@
-<!doctype html><meta charset="utf-8">
-<body style="width:260px;font:13px sans-serif">
-<p>Your names (comma separated)</p>
-<input id="names" style="width:100%" placeholder="Aqib, Akib, Aaqib">
-<p><button id="save">Save</button> <button id="listen">Listen to audio</button> <button id="test">Test ping</button></p>
-<p id="msg"></p>
-<script src="popup.js"></script>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icons/icon48.png" alt="" width="40" height="40">
+    <div>
+      <h1>Name Ping</h1>
+      <p>Get pinged when someone says your name in Meet</p>
+    </div>
+  </header>
+
+  <div id="status" class="status off"><span class="dot"></span><span id="statusText">Not listening</span></div>
+
+  <label for="names">Your names</label>
+  <input id="names" type="text" placeholder="Aqib, Akib, Aaqib" autocomplete="off" spellcheck="false">
+  <p class="hint">Separate with commas. Add spellings that captions might use. <span id="saved" class="saved"></span></p>
+
+  <button id="listen" class="primary">Start listening</button>
+  <button id="test" class="secondary">Test ping</button>
+
+  <p id="msg" class="msg" role="status"></p>
+  <footer>Audio mode may send meeting audio to Google.</footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>
