@@ -27,6 +27,10 @@ You need Google Chrome 139 or newer.
 4. Select the unzipped folder. Choose the folder that contains `manifest.json`.
 5. Name Ping now appears in the list. Click the puzzle-piece icon in the toolbar and pin it.
 
+After this, Name Ping shows in the list, and its icon appears in the top right corner of Chrome (circled in red below).
+
+<img src="docs/images/extensions-window.png" alt="The Chrome extensions page with the Name Ping icon circled in the top right corner of the toolbar" width="800">
+
 ## First time setup
 
 A small window opens by itself right after install.
