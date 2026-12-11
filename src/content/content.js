@@ -1,3 +1,7 @@
+// After the extension is reloaded, an already-open page keeps this old script. Go quiet instead of erroring.
+const alive = () => !!chrome.runtime?.id;
+const every = (fn, ms) => { const t = setInterval(() => { if (!alive()) return clearInterval(t); try { fn(); } catch {} }, ms); };
+
 // Source 1: Meet captions (works only when captions are on).
 let names = "", last = 0;
 chrome.storage.local.get("names").then(d => (names = d.names || ""));
@@ -7,7 +11,7 @@ chrome.storage.onChanged.addListener(c => { if (c.names) names = c.names.newValu
 // so "Hi Varun. Hi Varun." rings twice, not once.
 const seen = new Map();
 let baseline = true;           // first look at the captions only records history, it does not ring
-setInterval(() => {
+every(() => {
   const box = document.querySelector('[role="region"][aria-label*="aption" i]');
   if (!box || !names) { baseline = true; seen.clear(); return; }
   const text = box.innerText;
@@ -26,7 +30,7 @@ setInterval(() => {
 
 // Tell the extension when you join or leave a call.
 let inCall = false;
-setInterval(() => {
+every(() => {
   const now = !!document.querySelector('[aria-label*="Leave call" i]');
   if (now !== inCall) {
     chrome.runtime.sendMessage({ type: now ? "joined" : "left" });
