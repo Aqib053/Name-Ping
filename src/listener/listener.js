@@ -2,8 +2,12 @@
 // This page shows each stage so a failure is easy to find:
 // 1) is audio arriving?  2) is speech recognition running?  3) what did it hear?
 const $ = id => document.getElementById(id);
-const say = (id, text) => ($(id).textContent = text);
-const fail = text => { $("err").textContent = text; };
+const state = { audio: "Starting", rec: "Waiting", heard: "", err: "" };
+const say = (id, text) => { $(id).textContent = text; state[id] = text; send(); };
+const fail = text => { $("err").textContent = text; state.err = text; send(); };
+// Mirror the state onto the Meet tab, and repeat every 2s so the tab knows we are alive.
+const send = () => chrome.runtime.sendMessage({ type: "status", ...state }).catch(() => {});
+setInterval(send, 2000);
 
 const ERRORS = {
   "not-allowed": "Chrome blocked speech recognition. If it asks for the microphone, click Allow.",

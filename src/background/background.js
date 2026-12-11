@@ -1,7 +1,7 @@
 async function ping(source, text) {
-  // One alert per 8 seconds, so captions and audio do not both ring.
+  // One alert per 3 seconds, so captions and audio do not both ring.
   const { lastPing = 0 } = await chrome.storage.session.get("lastPing");
-  if (Date.now() - lastPing < 8000) return;
+  if (Date.now() - lastPing < 3000) return;
   await chrome.storage.session.set({ lastPing: Date.now() });
   chrome.notifications.create({
     type: "basic", iconUrl: chrome.runtime.getURL("icons/icon128.png"), priority: 2, requireInteraction: true,
@@ -26,6 +26,12 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m.type === "openPopup") {
     chrome.action.openPopup().then(() => reply({ ok: true }), () => reply({ ok: false }));
     return true;
+  }
+  if (m.type === "status") {
+    chrome.storage.session.get("listener").then(({ listener }) => {
+      if (listener) chrome.tabs.sendMessage(listener.tabId, m).catch(() => {});
+    });
+    return;
   }
   if (m.type === "joined") joined(sender.tab.id);
   if (m.type === "left") { chrome.action.setBadgeText({ tabId: sender.tab.id, text: "" }); left(sender.tab.id); }

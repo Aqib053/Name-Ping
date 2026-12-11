@@ -3,23 +3,25 @@ let names = "", last = 0;
 chrome.storage.local.get("names").then(d => (names = d.names || ""));
 chrome.storage.onChanged.addListener(c => { if (c.names) names = c.names.newValue; });
 
-// A hit is "new" if we have not seen the same words around it before.
-const seen = new Set();
+// A hit is "new" when that exact phrase shows up more times than we saw before,
+// so "Hi Varun. Hi Varun." rings twice, not once.
+const seen = new Map();
 let baseline = true;           // first look at the captions only records history, it does not ring
 setInterval(() => {
   const box = document.querySelector('[role="region"][aria-label*="aption" i]');
   if (!box || !names) { baseline = true; seen.clear(); return; }
   const text = box.innerText;
-  let fresh = false;
+  const now = new Map();
   for (const h of findNames(text, names)) {
     const key = h.ctx + "|" + h.word;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    fresh = true;
+    now.set(key, (now.get(key) || 0) + 1);
   }
+  let fresh = false;
+  for (const [key, n] of now) if (n > (seen.get(key) || 0)) fresh = true;
+  seen.clear();
+  for (const [key, n] of now) seen.set(key, n);
   if (fresh && !baseline) chrome.runtime.sendMessage({ type: "heard", source: "captions", text: text.slice(-200) });
   baseline = false;
-  if (seen.size > 200) seen.clear();
 }, 700);
 
 // Tell the extension when you join or leave a call.
@@ -67,3 +69,25 @@ function showPrompt() {
   document.documentElement.appendChild(promptHost);
   setTimeout(hidePrompt, 30000);
 }
+
+// Small status pill while audio mode runs, so you can see what it hears.
+let pill, pillBody, pillTimer;
+const esc = t => String(t || "").replace(/[<>&]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]));
+chrome.runtime.onMessage.addListener(m => {
+  if (m.type !== "status") return;
+  if (!pill) {
+    pill = document.createElement("div");
+    const root = pill.attachShadow({ mode: "closed" });
+    root.innerHTML = `
+      <style>#d { position: fixed; left: 16px; bottom: 96px; z-index: 2147483647; max-width: 340px;
+        padding: 10px 12px; background: #26211c; color: #f4efe9; border-radius: 10px;
+        font: 12px/1.45 system-ui, sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+        b { color: #f08a4b; } .e { color: #ff9b8a; }</style><div id="d"></div>`;
+    pillBody = root.getElementById("d");
+    document.documentElement.appendChild(pill);
+  }
+  pillBody.innerHTML = `<b>Name Ping audio</b><br>Audio: ${esc(m.audio)}<br>Speech: ${esc(m.rec)}<br>Heard: ${esc(m.heard) || "nothing yet"}` +
+    (m.err ? `<br><span class="e">${esc(m.err)}</span>` : "");
+  clearTimeout(pillTimer);
+  pillTimer = setTimeout(() => { pill?.remove(); pill = null; }, 7000);   // listener stopped
+});
