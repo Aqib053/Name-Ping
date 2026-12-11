@@ -85,11 +85,11 @@ chrome.runtime.onMessage.addListener(m => {
   ]);
 });
 
-// Small status pill while audio mode runs, so you can see what it hears.
+// Small status box: shows what audio mode hears and what happened to each alert.
 let pill, pillBody, pillTimer;
+const pillState = {};
 const esc = t => String(t || "").replace(/[<>&]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]));
-chrome.runtime.onMessage.addListener(m => {
-  if (m.type !== "status") return;
+function renderPill() {
   if (!pill) {
     pill = document.createElement("div");
     const root = pill.attachShadow({ mode: "closed" });
@@ -101,8 +101,14 @@ chrome.runtime.onMessage.addListener(m => {
     pillBody = root.getElementById("d");
     document.documentElement.appendChild(pill);
   }
-  pillBody.innerHTML = `<b>Name Ping audio</b><br>Audio: ${esc(m.audio)}<br>Speech: ${esc(m.rec)}<br>Heard: ${esc(m.heard) || "nothing yet"}` +
-    (m.err ? `<br><span class="e">${esc(m.err)}</span>` : "");
+  const s = pillState, line = (k, v) => (v ? `<br>${k}: ${esc(v)}` : "");
+  pillBody.innerHTML = "<b>Name Ping</b>" + line("Listening for", s.names) + line("Audio", s.audio) +
+    line("Speech", s.rec) + line("Heard", s.heard) + line("Last alert", s.note) +
+    (s.err ? `<br><span class="e">${esc(s.err)}</span>` : "");
   clearTimeout(pillTimer);
-  pillTimer = setTimeout(() => { pill?.remove(); pill = null; }, 7000);   // listener stopped
+  pillTimer = setTimeout(() => { pill?.remove(); pill = null; }, 7000);   // nothing new: hide
+}
+chrome.runtime.onMessage.addListener(m => {
+  if (m.type === "status") { Object.assign(pillState, m); renderPill(); }
+  if (m.type === "note") { pillState.note = m.text; renderPill(); }
 });

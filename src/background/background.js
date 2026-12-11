@@ -1,8 +1,18 @@
+async function note(tabId, text) {
+  if (!tabId) {
+    const { listener } = await chrome.storage.session.get("listener");
+    tabId = listener?.tabId;
+  }
+  if (!tabId) tabId = (await chrome.tabs.query({ url: "https://meet.google.com/*", active: true }))[0]?.id;
+  if (tabId) chrome.tabs.sendMessage(tabId, { type: "note", text }).catch(() => {});
+}
 const SNOOZE_MS = 2 * 60 * 1000;
 async function ping(source, text, tabId) {
   // "Yes, I'm here" silences alerts for 2 minutes. Test pings always go through.
   const { snoozeUntil = 0 } = await chrome.storage.session.get("snoozeUntil");
-  if (source !== "test" && Date.now() < snoozeUntil) return;
+  if (source !== "test" && Date.now() < snoozeUntil) {
+    return note(tabId, "skipped, quiet for " + Math.ceil((snoozeUntil - Date.now()) / 1000) + "s (you pressed Yes)");
+  }
   // One alert per 3 seconds, so captions and audio do not both ring.
   const { lastPing = 0 } = await chrome.storage.session.get("lastPing");
   if (Date.now() - lastPing < 3000) return;
@@ -12,6 +22,7 @@ async function ping(source, text, tabId) {
     title: "Someone said your name (" + source + ")", message: text
   }).catch(() => {});   // never let a notification problem stop the beep
   askOnTab(tabId);
+  note(tabId, "rang (" + source + ")");
   if (await chrome.offscreen.hasDocument()) chrome.runtime.sendMessage({ type: "beep" });
   else await chrome.offscreen.createDocument({ url: "src/sound/sound.html", reasons: ["AUDIO_PLAYBACK"], justification: "Play alert sound" });
 }

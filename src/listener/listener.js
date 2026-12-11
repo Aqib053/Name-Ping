@@ -2,7 +2,7 @@
 // This page shows each stage so a failure is easy to find:
 // 1) is audio arriving?  2) is speech recognition running?  3) what did it hear?
 const $ = id => document.getElementById(id);
-const state = { audio: "Starting", rec: "Waiting", heard: "", err: "" };
+const state = { names: "", audio: "Starting", rec: "Waiting", heard: "", err: "" };
 const say = (id, text) => { $(id).textContent = text; state[id] = text; send(); };
 const fail = text => { $("err").textContent = text; state.err = text; send(); };
 // Mirror the state onto the Meet tab, and repeat every 2s so the tab knows we are alive.
@@ -39,6 +39,7 @@ async function main() {
   const { names = "" } = await chrome.storage.local.get("names");
   if (!names.trim()) return fail("Add your name in the Name Ping popup first.");
 
+  state.names = names;
   const id = new URLSearchParams(location.search).get("id");
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: id } }
@@ -67,8 +68,8 @@ async function main() {
   rec.onresult = e => {
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const text = e.results[i][0].transcript;
-      say("heard", text.slice(-160));
       const n = Math.max(...Array.from(e.results[i], a => countNames(a.transcript, names)));
+      say("heard", text.slice(-160) + (n ? "  [name found]" : ""));
       if (n > (counts[i] || 0)) chrome.runtime.sendMessage({ type: "heard", source: "audio", text });
       counts[i] = n;
     }
