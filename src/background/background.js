@@ -50,9 +50,14 @@ async function joined(tabId) {
 }
 async function left(tabId) {
   const { listener } = await chrome.storage.session.get("listener");
-  if (!listener || listener.tabId !== tabId) return;
-  await chrome.storage.session.remove("listener");
-  chrome.windows.remove(listener.windowId).catch(() => {});
+  if (listener?.tabId === tabId) {
+    await chrome.storage.session.remove("listener");
+    chrome.windows.remove(listener.windowId).catch(() => {});
+  }
+  // Also close by URL, in case the stored record was lost (for example after a reload).
+  const pages = await chrome.tabs.query({ url: chrome.runtime.getURL("src/listener/*") });
+  for (const p of pages)
+    if (new URL(p.url).searchParams.get("tab") === String(tabId)) chrome.windows.remove(p.windowId).catch(() => {});
 }
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m.type === "openPopup") {

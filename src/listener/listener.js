@@ -35,6 +35,11 @@ function watchLevel(ctx, source) {
   }, 120);
 }
 
+// Close this window when the meeting tab is gone, so no helper windows are left behind.
+const closeSelf = () => chrome.windows.getCurrent().then(w => chrome.windows.remove(w.id)).catch(() => window.close());
+const meetTab = +new URLSearchParams(location.search).get("tab");
+if (meetTab) setInterval(() => chrome.tabs.get(meetTab).catch(closeSelf), 3000);
+
 async function main() {
   const { names = "" } = await chrome.storage.local.get("names");
   if (!names.trim()) return fail("Add your name in the Name Ping popup first.");
@@ -94,7 +99,7 @@ async function main() {
     say("rec", "Restarting");
     setTimeout(start, 300);
   };
-  track.onended = () => say("audio", "Meeting audio ended");
+  track.onended = () => { say("audio", "Meeting audio ended"); setTimeout(closeSelf, 1500); };
   say("rec", "Starting");
   start();
 }
