@@ -34,13 +34,19 @@ A small window opens by itself right after install.
 1. Type your name and any spellings captions might use, for example `Aqib, Akib`.
 2. Click **Save and close**.
 
+<img src="docs/images/setup-window.png" alt="The setup window with a box to type your names" width="360">
+
 You can change the names later in the extension popup.
 
 ## Use it in a meeting
 
+Name Ping lives in the top right corner of Chrome, next to the address bar. Click its icon to open the popup. You can see your names there and change them any time.
+
+<img src="docs/images/popup-corner.png" alt="The Name Ping icon in the Chrome toolbar and its popup with a box for your names and a Start listening button" width="360">
+
 1. Open Google Meet and join your call. If Meet was already open, reload the tab first.
-2. Click the Name Ping icon in the toolbar.
-3. Click **Start listening**. A small listener window opens. Keep it open. You can minimise it.
+2. Click the Name Ping icon in the top right corner of Chrome.
+3. Check your names in the box. Click **Start listening**. A small listener window opens. Keep it open. You can minimise it.
 4. Carry on with your work. When someone says your name, you hear three beeps and see a notification with what was said.
 5. Click **Send a test ping** any time to check that sound and notifications work.
 
@@ -84,6 +90,7 @@ Both run together. A name of 5 letters or more can be one letter off, so small s
 Name-Ping/
 ├── manifest.json          Extension settings and permissions
 ├── icons/                 Toolbar and notification icons
+├── docs/images/           Screenshots used in this README
 └── src/
     ├── background/        Alerts, join reminder, first-run window
     ├── content/           Reads Meet captions, detects join and leave
