@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Name Ping for Meet",
+  "version": "0.2.0",
+  "minimum_chrome_version": "139",
+  "permissions": ["storage", "notifications", "tabCapture", "offscreen", "activeTab"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html" },
+  "content_scripts": [{ "matches": ["https://meet.google.com/*"], "js": ["matcher.js", "content.js"] }]
+}
