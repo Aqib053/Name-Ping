@@ -107,7 +107,7 @@ function renderPill() {
   }
   const s = pillState, line = (k, v) => (v ? `<br>${k}: ${esc(v)}` : "");
   pillBody.innerHTML = "<b>Name Ping</b>" + line("Listening for", s.names) + line("Audio", s.audio) +
-    line("Speech", s.rec) + line("Heard", s.heard) + line("Last alert", s.note) +
+    line("Speech", s.rec) + line("Heard", s.heard) + line("Alerts requested", s.sent) + line("Last alert", s.note) +
     (s.err ? `<br><span class="e">${esc(s.err)}</span>` : "");
   clearTimeout(pillTimer);
   pillTimer = setTimeout(() => { pill?.remove(); pill = null; }, 7000);   // nothing new: hide

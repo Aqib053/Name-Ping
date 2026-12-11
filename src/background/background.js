@@ -8,6 +8,10 @@ async function note(tabId, text) {
 }
 const SNOOZE_MS = 2 * 60 * 1000;
 async function ping(source, text, tabId) {
+  try { await doPing(source, text, tabId); }
+  catch (e) { note(tabId, "error: " + e.message); }
+}
+async function doPing(source, text, tabId) {
   // "Yes, I'm here" silences alerts for 2 minutes. Test pings always go through.
   const { snoozeUntil = 0 } = await chrome.storage.session.get("snoozeUntil");
   if (source !== "test" && Date.now() < snoozeUntil) {
@@ -15,7 +19,7 @@ async function ping(source, text, tabId) {
   }
   // One alert per 3 seconds, so captions and audio do not both ring.
   const { lastPing = 0 } = await chrome.storage.session.get("lastPing");
-  if (Date.now() - lastPing < 3000) return;
+  if (Date.now() - lastPing < 3000) return note(tabId, "skipped, another alert just rang");
   await chrome.storage.session.set({ lastPing: Date.now() });
   chrome.notifications.create({
     type: "basic", iconUrl: chrome.runtime.getURL("icons/icon128.png"), priority: 2, requireInteraction: true,

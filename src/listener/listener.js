@@ -2,7 +2,7 @@
 // This page shows each stage so a failure is easy to find:
 // 1) is audio arriving?  2) is speech recognition running?  3) what did it hear?
 const $ = id => document.getElementById(id);
-const state = { names: "", audio: "Starting", rec: "Waiting", heard: "", err: "" };
+const state = { sent: "", names: "", audio: "Starting", rec: "Waiting", heard: "", err: "" };
 const say = (id, text) => { $(id).textContent = text; state[id] = text; send(); };
 const fail = text => { $("err").textContent = text; state.err = text; send(); };
 // Mirror the state onto the Meet tab, and repeat every 2s so the tab knows we are alive.
@@ -70,7 +70,10 @@ async function main() {
       const text = e.results[i][0].transcript;
       const n = Math.max(...Array.from(e.results[i], a => countNames(a.transcript, names)));
       say("heard", text.slice(-160) + (n ? "  [name found]" : ""));
-      if (n > (counts[i] || 0)) chrome.runtime.sendMessage({ type: "heard", source: "audio", text });
+      if (n > (counts[i] || 0)) {
+        chrome.runtime.sendMessage({ type: "heard", source: "audio", text }).catch(() => {});
+        state.sent = (+state.sent || 0) + 1; send();
+      }
       counts[i] = n;
     }
   };
