@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up Name Ping</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body class="setup">
+  <h1>Set up Name Ping</h1>
+  <p class="lead">Tell it which names to listen for in your meetings.</p>
+
+  <label for="names">Names to listen for</label>
+  <input id="names" type="text" placeholder="Aqib, Akib" autocomplete="off" spellcheck="false" autofocus>
+  <p class="hint small">Separate with commas. Include spellings captions might use.</p>
+
+  <ol>
+    <li>Join a Google Meet.</li>
+    <li>Click the Name Ping icon in the toolbar.</li>
+    <li>Press Start listening.</li>
+  </ol>
+
+  <button id="done" class="primary">Save and close</button>
+  <p id="msg" class="msg" role="status"></p>
+  <p class="small tip">Tip: pin Name Ping from the puzzle-piece menu so it stays one click away. You can change names later from the popup.</p>
+
+  <script src="setup.js"></script>
+</body>
+</html>
