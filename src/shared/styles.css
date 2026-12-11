@@ -58,3 +58,12 @@ body.setup { width: auto; max-width: 440px; margin: 0 auto; padding: 32px 24px; 
 @media (min-width: 480px) {
   body:not(.setup) { margin: 64px auto; border: 1px solid var(--line); border-radius: 16px; }
 }
+
+/* listener window */
+body.listener { width: auto; padding: 24px; }
+.listener h1 { font-size: 15px; }
+.rows { margin: 16px 0 0; }
+.rows dt { margin-top: 16px; color: var(--text-3); font-size: 12px; line-height: 16px; }
+.rows dd { margin: 2px 0 0; font-weight: 500; word-break: break-word; }
+.meter { height: 4px; margin-top: 8px; border-radius: 2px; background: var(--surface); overflow: hidden; }
+.meter > div { width: 0; height: 100%; background: var(--accent); }

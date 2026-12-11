@@ -1,4 +1,4 @@
-// Counts how often any of your names appears in a piece of text.
+// Finds your names in text, tolerating how speech-to-text mishears them.
 function editDistance(a, b) {
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
@@ -9,10 +9,32 @@ function editDistance(a, b) {
   }
   return prev[b.length];
 }
-function countNames(text, names) {
+// Sound-alike key: Aqib, Akib, Aakib, Aquib, Aqeeb all become "akab".
+function soundKey(w) {
+  return w.toLowerCase()
+    .replace(/qu|ck|q|c/g, "k").replace(/ph/g, "f").replace(/x/g, "ks")
+    .replace(/h/g, "").replace(/[aeiouy]+/g, "a").replace(/(.)\1+/g, "$1");
+}
+function sameName(word, name) {
+  if (word === name) return true;
+  if (name.length >= 5 && editDistance(word, name) <= 1) return true;
+  const kw = soundKey(word), kn = soundKey(name);
+  if (kn.length < 3) return false;                       // too short to match by sound
+  return kw === kn || (kn.length >= 6 && editDistance(kw, kn) <= 1);
+}
+// Returns [{ word, ctx }] for every hit. ctx = the 3 words before it, used to tell repeats apart.
+function findNames(text, names) {
   const words = text.toLowerCase().match(/\p{L}+/gu) || [];
   const list = names.split(",").map(n => n.trim().toLowerCase()).filter(Boolean);
-  // Names of 5+ letters allow one wrong letter; short names must match exactly.
-  return words.filter(w => list.some(n => w === n || (n.length >= 5 && editDistance(w, n) <= 1))).length;
+  const hits = [];
+  for (let i = 0; i < words.length; i++) {
+    const pair = i + 1 < words.length ? words[i] + words[i + 1] : "";   // "a kib" -> "akib"
+    let hit = list.some(n => sameName(words[i], n));
+    let used = 1;
+    if (!hit && pair && list.some(n => sameName(pair, n))) { hit = true; used = 2; }
+    if (hit) { hits.push({ word: words.slice(i, i + used).join(" "), ctx: words.slice(Math.max(0, i - 3), i).join(" ") }); i += used - 1; }
+  }
+  return hits;
 }
-if (typeof module !== "undefined") module.exports = { countNames };
+function countNames(text, names) { return findNames(text, names).length; }
+if (typeof module !== "undefined") module.exports = { countNames, findNames };

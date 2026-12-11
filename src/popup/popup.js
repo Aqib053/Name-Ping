@@ -45,7 +45,7 @@ $("listen").onclick = async () => {
     const win = await chrome.windows.create({ url: "src/listener/listener.html?id=" + id, type: "popup", width: 380, height: 300 });
     await chrome.storage.session.set({ listener: { tabId: tab.id, windowId: win.id } });
     chrome.action.setBadgeText({ tabId: tab.id, text: "" });
-    refresh();
+    window.close();                                  // started: get out of the way
   } catch (e) { $("msg").textContent = e.message; }
 };
 
