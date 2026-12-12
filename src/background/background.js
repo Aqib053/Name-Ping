@@ -54,18 +54,39 @@ chrome.runtime.onMessage.addListener((m, sender) => {
 async function joined(tabId) {
   chrome.action.setBadgeText({ tabId, text: "ON?" });
 }
-async function left(tabId) {
+// Close every listener window for this Meet tab (also finds ones the stored record lost).
+async function closeListeners(tabId) {
   const { listener } = await chrome.storage.session.get("listener");
   if (listener?.tabId === tabId) {
     await chrome.storage.session.remove("listener");
-    chrome.windows.remove(listener.windowId).catch(() => {});
+    await chrome.windows.remove(listener.windowId).catch(() => {});
   }
-  // Also close by URL, in case the stored record was lost (for example after a reload).
   const pages = await chrome.tabs.query({ url: chrome.runtime.getURL("src/listener/*") });
   for (const p of pages)
-    if (new URL(p.url).searchParams.get("tab") === String(tabId)) chrome.windows.remove(p.windowId).catch(() => {});
+    if (new URL(p.url).searchParams.get("tab") === String(tabId)) await chrome.windows.remove(p.windowId).catch(() => {});
+}
+const left = closeListeners;
+
+// Start listening to a Meet tab. Used by the popup button and by the banner on the page.
+async function startListening(tabId) {
+  const { names = "" } = await chrome.storage.local.get("names");
+  if (!names.trim()) throw new Error("Add your name in the Name Ping popup first.");
+  await closeListeners(tabId);                         // an old window would still hold the tab audio
+  let id;
+  try { id = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId }); }
+  catch (e) { throw new Error(/invoked/i.test(e.message) ? "Click the Name Ping icon once, then press Start listening." : "Chrome would not capture this tab: " + e.message); }
+  const win = await chrome.windows.create({
+    url: "src/listener/listener.html?id=" + id + "&tab=" + tabId,
+    type: "popup", width: 380, height: 300, focused: false   // stay on the meeting
+  });
+  await chrome.storage.session.set({ listener: { tabId, windowId: win.id } });
+  chrome.action.setBadgeText({ tabId, text: "" });
 }
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (m.type === "start") {
+    startListening(m.tabId ?? sender.tab?.id).then(() => reply({ ok: true }), e => reply({ ok: false, error: e.message }));
+    return true;
+  }
   if (m.type === "openPopup") {
     chrome.action.openPopup().then(() => reply({ ok: true }), () => reply({ ok: false }));
     return true;

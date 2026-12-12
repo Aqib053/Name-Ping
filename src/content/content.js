@@ -72,9 +72,9 @@ function showBanner(text, buttons, autoHideMs) {
 function showPrompt() {
   showBanner("Meeting started. Listen for your name?", [
     { label: "Start listening", cls: "go", onClick: async root => {
-      const r = await chrome.runtime.sendMessage({ type: "openPopup" }).catch(() => null);
+      const r = await chrome.runtime.sendMessage({ type: "start" }).catch(() => null);
       if (r?.ok) return hidePrompt();
-      root.getElementById("t").textContent = "Click the Name Ping icon in the toolbar, then Start listening.";
+      root.getElementById("t").textContent = r?.error || "Could not start. Click the Name Ping icon in the toolbar.";
       root.querySelector(".go").remove();
     } },
     { label: "Not now", cls: "no", onClick: hidePrompt }
