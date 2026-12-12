@@ -34,7 +34,7 @@ every(() => {
   const now = !!document.querySelector('[aria-label*="Leave call" i]');
   if (now !== inCall) {
     chrome.runtime.sendMessage({ type: now ? "joined" : "left" });
-    if (now) { showPrompt(); pillState.audio = "Not listening"; renderPill(); } else { hidePrompt(); removeBubble(); }   // bubble lives for the whole call
+    if (now) { showPrompt(); pillState.audio = "Not listening"; renderPill(); } else { hidePrompt(); inPage?.stop(); removeBubble(); }   // bubble lives for the whole call
   }
   inCall = now;
 }, 1000);
@@ -72,17 +72,91 @@ function showBanner(text, buttons, autoHideMs) {
 function showPrompt() {
   showBanner("Meeting started. Listen for your name?", [
     { label: "Start listening", cls: "go", onClick: async root => {
-      const r = await chrome.runtime.sendMessage({ type: "start" }).catch(() => null);
-      if (r?.ok) return hidePrompt();
-      if (/icon once/i.test(r?.error || "")) {          // Chrome wants a toolbar click or the shortcut
-        chrome.runtime.sendMessage({ type: "wantStart" });
-        root.getElementById("t").textContent = "Click the Name Ping icon at the top right, or press Option+Shift+L. It starts listening and shows Stop.";
-      } else root.getElementById("t").textContent = r?.error || "Could not start listening.";
-      root.querySelector(".go").remove();
+      try { await startInPage(); showBanner("Listening for your name.", [], 2500); }
+      catch (e) { root.getElementById("t").textContent = e.message; root.querySelector(".go")?.remove(); }
     } },
     { label: "Not now", cls: "no", onClick: hidePrompt }
   ], 30000);
 }
+
+// Listen from inside the Meet page: use the meeting's own audio, so there is no tab capture,
+// no toolbar click and no helper window.
+let inPage = null;
+async function startInPage() {
+  if (inPage) return;
+  const { names = "" } = await chrome.storage.local.get("names");
+  const list = names.split(",").map(n => n.trim()).filter(Boolean);
+  if (!list.length) throw new Error("Add your name in the Name Ping popup first.");
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Rec) throw new Error("This Chrome has no speech recognition.");
+
+  const ctx = new AudioContext(), mix = ctx.createGain(), dest = ctx.createMediaStreamDestination();
+  mix.connect(dest);
+  ctx.resume().catch(() => {});
+  const analyser = ctx.createAnalyser(); analyser.fftSize = 512; mix.connect(analyser);
+  const data = new Uint8Array(analyser.fftSize), seen = new Set();
+  Object.assign(pillState, { names: list.join(", "), audio: "Waiting for meeting audio", rec: "Starting", heard: "", sent: "", err: "" });
+  const show = patch => { Object.assign(pillState, patch); renderPill(); };
+
+  const rec = new Rec();
+  rec.lang = "en-IN"; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 3;
+  let counts = {}, sent = 0, fatal = false;
+  rec.onstart = () => show({ rec: "Running" });
+  rec.onspeechstart = () => show({ rec: "Hearing speech" });
+  rec.onresult = e => {
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const text = e.results[i][0].transcript;
+      const n = Math.max(...Array.from(e.results[i], a => countNames(a.transcript, names)));
+      show({ heard: text.slice(-160) + (n ? "  [name found]" : "") });
+      if (n > (counts[i] || 0)) {
+        chrome.runtime.sendMessage({ type: "heard", source: "audio", text }).catch(() => {});
+        show({ sent: String(++sent) });
+      }
+      counts[i] = n;
+    }
+  };
+  rec.onerror = e => {
+    if (e.error === "no-speech" || e.error === "aborted") return;
+    if (/not-allowed|service-not-allowed|language-not-supported|audio-capture/.test(e.error)) fatal = true;
+    show({ rec: "Error: " + e.error, err: "Speech recognition error: " + e.error });
+  };
+  const begin = () => { counts = {}; try { rec.start(dest.stream.getAudioTracks()[0]); } catch (e) { fatal = true; show({ err: "Could not start: " + e.message }); } };
+  rec.onend = () => { if (!fatal && inPage) setTimeout(begin, 300); };
+
+  const stop = () => {
+    clearInterval(timer);
+    const was = inPage; inPage = null;
+    if (was) { fatal = true; try { rec.abort(); } catch {} ctx.close().catch(() => {}); }
+    for (const k of Object.keys(pillState)) delete pillState[k];
+    pillState.audio = "Not listening"; renderPill();
+  };
+  // Every 1s: pick up meeting audio as people join, and show whether sound is arriving.
+  let heardSound = false;
+  const timer = setInterval(() => {
+    if (!alive()) return stop();
+    for (const el of document.querySelectorAll("audio, video")) {
+      const st = el.srcObject;
+      if (!(st instanceof MediaStream) || el.muted) continue;
+      for (const t of st.getAudioTracks()) {
+        if (seen.has(t.id)) continue;
+        seen.add(t.id);
+        ctx.createMediaStreamSource(new MediaStream([t])).connect(mix);
+      }
+    }
+    analyser.getByteTimeDomainData(data);
+    let peak = 0; for (const v of data) peak = Math.max(peak, Math.abs(v - 128));
+    if (peak > 3 && !heardSound) { heardSound = true; show({ audio: "Receiving sound" }); }
+    else if (!heardSound && seen.size) show({ audio: "Connected, waiting for someone to speak" });
+  }, 1000);
+  inPage = { stop };
+  begin();
+  renderPill();
+}
+chrome.runtime.onMessage.addListener((m, _s, reply) => {
+  if (m.type === "startInPage") { startInPage().then(() => reply({ ok: true }), e => reply({ ok: false, error: e.message })); return true; }
+  if (m.type === "stopInPage") { inPage?.stop(); reply({ ok: true }); }
+  if (m.type === "inPageStatus") reply({ on: !!inPage });
+});
 // After a ping: Yes = quiet for 2 minutes. No answer or No = it keeps ringing on every mention.
 chrome.runtime.onMessage.addListener((m, _sender, reply) => {
   if (m.type !== "ask") return;
@@ -153,11 +227,13 @@ function renderPill() {
   const s = pillState, line = (k, v) => (v ? `<br>${k}: ${esc(v)}` : "");
   panelEl.innerHTML = "<b>Name Ping</b>" + line("Listening for", s.names) + line("Audio", s.audio) +
     line("Speech", s.rec) + line("Heard", s.heard) + line("Alerts requested", s.sent) + line("Last alert", s.note) +
-    (s.err ? `<br><span class="e">${esc(s.err)}</span>` : "");
+    (s.err ? `<br><span class="e">${esc(s.err)}</span>` : "") +
+    `<br><button id="go" style="margin-top:8px;font:inherit;border:0;border-radius:8px;padding:6px 10px;cursor:pointer;background:#f08a4b;color:#1a1612;font-weight:600">${inPage ? "Stop listening" : "Start listening"}</button>`;
+  panelEl.querySelector("#go").onclick = () => { if (inPage) inPage.stop(); else startInPage().catch(e => { pillState.err = e.message; renderPill(); }); };
   dotEl.className = s.err ? "err" : (/Receiving|Hearing|Running/.test((s.audio || "") + (s.rec || "")) ? "ok" : "");
   clearTimeout(bubbleTimer);
   // No heartbeat for 7s means the listener stopped: keep the bubble, show "Not listening".
-  bubbleTimer = setTimeout(() => { for (const k of Object.keys(pillState)) delete pillState[k]; pillState.audio = "Not listening"; renderPill(); }, 7000);
+  bubbleTimer = setTimeout(() => { if (inPage) return; for (const k of Object.keys(pillState)) delete pillState[k]; pillState.audio = "Not listening"; renderPill(); }, 7000);
 }
 function ringBubble() {
   wrap?.querySelector("#b")?.classList.add("ring");
