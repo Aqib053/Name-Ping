@@ -81,6 +81,7 @@ chrome.commands.onCommand.addListener(async cmd => {
   try {
     if (!tab || !/^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}/.test(tab.url || "")) throw new Error("Open your Google Meet call first.");
     await startListening(tab.id);
+    chrome.action.openPopup().catch(() => {});      // show Listening and Stop
   } catch (e) {
     chrome.notifications.create({ type: "basic", iconUrl: chrome.runtime.getURL("icons/icon128.png"), title: "Name Ping", message: e.message }).catch(() => {});
   }
