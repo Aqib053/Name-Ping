@@ -38,7 +38,7 @@ every(() => {
   }
   inCall = now;
 }, 1000);
-addEventListener("pagehide", () => { if (inCall) chrome.runtime.sendMessage({ type: "left" }); });
+addEventListener("pagehide", () => { try { if (inCall && alive()) chrome.runtime.sendMessage({ type: "left" }).catch(() => {}); } catch {} });
 
 // In-page banner with buttons: used on join ("Start listening?") and after a ping ("Are you listening?").
 let promptHost, promptTimer;
