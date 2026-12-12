@@ -34,7 +34,7 @@ every(() => {
   const now = !!document.querySelector('[aria-label*="Leave call" i]');
   if (now !== inCall) {
     chrome.runtime.sendMessage({ type: now ? "joined" : "left" });
-    if (now) showPrompt(); else hidePrompt();
+    if (now) { showPrompt(); pillState.audio = "Not listening"; renderPill(); } else { hidePrompt(); removeBubble(); }   // bubble lives for the whole call
   }
   inCall = now;
 }, 1000);
@@ -147,6 +147,7 @@ function makeBubble() {
   document.documentElement.appendChild(bubble);
   place();
 }
+function removeBubble() { clearTimeout(bubbleTimer); bubble?.remove(); bubble = null; isOpen = false; for (const k of Object.keys(pillState)) delete pillState[k]; }
 function renderPill() {
   if (!bubble) makeBubble();
   const s = pillState, line = (k, v) => (v ? `<br>${k}: ${esc(v)}` : "");
@@ -155,7 +156,8 @@ function renderPill() {
     (s.err ? `<br><span class="e">${esc(s.err)}</span>` : "");
   dotEl.className = s.err ? "err" : (/Receiving|Hearing|Running/.test((s.audio || "") + (s.rec || "")) ? "ok" : "");
   clearTimeout(bubbleTimer);
-  bubbleTimer = setTimeout(() => { bubble?.remove(); bubble = null; isOpen = false; }, 7000);   // listener stopped
+  // No heartbeat for 7s means the listener stopped: keep the bubble, show "Not listening".
+  bubbleTimer = setTimeout(() => { for (const k of Object.keys(pillState)) delete pillState[k]; pillState.audio = "Not listening"; renderPill(); }, 7000);
 }
 function ringBubble() {
   wrap?.querySelector("#b")?.classList.add("ring");
