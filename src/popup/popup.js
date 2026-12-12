@@ -45,7 +45,7 @@ $("listen").onclick = async () => {
     if (!tab) throw new Error("Open your Google Meet call first, then click here.");
     const r = await chrome.runtime.sendMessage({ type: "start", tabId: tab.id });
     if (!r?.ok) throw new Error(r?.error || "Could not start listening.");
-    window.close();                                  // started: get out of the way
+    await refresh();                                 // stay open: shows Listening and Stop
   } catch (e) { $("msg").textContent = e.message; }
 };
 
