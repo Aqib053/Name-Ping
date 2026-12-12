@@ -1,0 +1,101 @@
+// Runs inside the Meet page itself (page world), so it can see Meet's call connection.
+// It collects the remote audio tracks (what other people say), mixes them, and runs
+// speech recognition on the mix. content.js starts and stops it and shows the status.
+(() => {
+  if (window.__namePingHook) return;
+  window.__namePingHook = true;
+
+  const tracks = [];                 // every remote audio track Meet has received so far
+  const onTrack = new Set();
+  const addTrack = t => {
+    if (!t || t.kind !== "audio" || tracks.includes(t)) return;
+    tracks.push(t);
+    onTrack.forEach(f => f(t));
+  };
+  for (const key of ["RTCPeerConnection", "webkitRTCPeerConnection"]) {
+    const Orig = window[key];
+    if (!Orig) continue;
+    const Patched = function (...args) {
+      const pc = new Orig(...args);
+      pc.addEventListener("track", e => addTrack(e.track));
+      return pc;
+    };
+    Patched.prototype = Orig.prototype;
+    Object.setPrototypeOf(Patched, Orig);
+    window[key] = Patched;
+  }
+
+  const emit = (type, obj) => window.dispatchEvent(new CustomEvent("np-" + type, { detail: JSON.stringify(obj) }));
+  let eng = null;
+  addEventListener("np-start", e => start(String(e.detail || "")));
+  addEventListener("np-stop", () => eng?.stop());
+
+  function start(names) {
+    emit("started", {});
+    if (eng) return;
+    const st = { names: names.split(",").map(n => n.trim()).filter(Boolean).join(", "), audio: "Waiting for meeting audio", rec: "Starting", heard: "", sent: "", src: "", err: "" };
+    const push = p => { Object.assign(st, p); emit("status", st); };
+    const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Rec) return push({ rec: "", err: "This Chrome has no speech recognition." });
+
+    const ctx = new AudioContext(), mix = ctx.createGain(), dest = ctx.createMediaStreamDestination();
+    mix.connect(dest);
+    ctx.resume().catch(() => {});
+    const analyser = ctx.createAnalyser(); analyser.fftSize = 512; mix.connect(analyser);
+    const data = new Uint8Array(analyser.fftSize);
+    let connected = 0, heardSound = false, fatal = false, sent = 0, counts = {};
+
+    const connect = t => {
+      if (t.readyState === "ended") return;
+      try {
+        const stream = new MediaStream([t]);
+        const a = new Audio(); a.muted = true; a.srcObject = stream; a.play().catch(() => {});   // Chrome only feeds Web Audio from a remote stream that is attached to an element
+        ctx.createMediaStreamSource(stream).connect(mix);
+        connected++;
+      } catch {}
+    };
+    tracks.forEach(connect);
+    onTrack.add(connect);
+
+    const rec = new Rec();
+    rec.lang = "en-IN"; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 3;
+    rec.onstart = () => push({ rec: "Running" });
+    rec.onspeechstart = () => push({ rec: "Hearing speech" });
+    rec.onresult = e => {
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const text = e.results[i][0].transcript;
+        const n = Math.max(...Array.from(e.results[i], a => countNames(a.transcript, names)));
+        push({ heard: text.slice(-160) + (n ? "  [name found]" : "") });
+        if (n > (counts[i] || 0)) { emit("heard", { text }); push({ sent: String(++sent) }); }
+        counts[i] = n;
+      }
+    };
+    rec.onerror = e => {
+      if (e.error === "no-speech" || e.error === "aborted") return;
+      if (/not-allowed|service-not-allowed|language-not-supported|audio-capture/.test(e.error)) fatal = true;
+      push({ rec: "Error: " + e.error, err: "Speech recognition error: " + e.error });
+    };
+    const begin = () => { counts = {}; try { rec.start(dest.stream.getAudioTracks()[0]); } catch (err) { fatal = true; push({ err: "Could not start: " + err.message }); } };
+    rec.onend = () => { if (!fatal && eng) setTimeout(begin, 300); };
+
+    const timer = setInterval(() => {
+      analyser.getByteTimeDomainData(data);
+      let peak = 0; for (const v of data) peak = Math.max(peak, Math.abs(v - 128));
+      const p = { src: `${tracks.length} meeting audio tracks seen, ${connected} connected` };
+      if (peak > 3 && !heardSound) { heardSound = true; p.audio = "Receiving sound"; }
+      else if (!heardSound && connected) p.audio = "Connected, waiting for someone to speak";
+      push(p);
+    }, 1000);
+
+    eng = {
+      stop() {
+        fatal = true; clearInterval(timer); onTrack.delete(connect); eng = null;
+        try { rec.abort(); } catch {}
+        ctx.close().catch(() => {});
+        emit("status", { names: "", audio: "Not listening", rec: "", heard: "", sent: "", src: "", err: "" });
+      }
+    };
+    begin();
+    push({});
+  }
+})();

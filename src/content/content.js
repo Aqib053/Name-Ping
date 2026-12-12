@@ -1,3 +1,5 @@
+(() => {
+document.querySelectorAll("[data-name-ping]").forEach(n => n.remove());   // leftovers from a copy that was orphaned by an extension reload
 // After the extension is reloaded, an already-open page keeps this old script. Go quiet instead of erroring.
 const alive = () => !!chrome.runtime?.id;
 const every = (fn, ms) => { const t = setInterval(() => { if (!alive()) return clearInterval(t); try { fn(); } catch {} }, ms); };
@@ -45,7 +47,7 @@ let promptHost, promptTimer;
 function hidePrompt() { clearTimeout(promptTimer); promptHost?.remove(); promptHost = null; }
 function showBanner(text, buttons, autoHideMs) {
   hidePrompt();
-  promptHost = document.createElement("div");
+  promptHost = document.createElement("div"); promptHost.dataset.namePing = "1";
   const root = promptHost.attachShadow({ mode: "closed" });
   root.innerHTML = `
     <style>
@@ -79,82 +81,31 @@ function showPrompt() {
   ], 30000);
 }
 
-// Listen from inside the Meet page: use the meeting's own audio, so there is no tab capture,
-// no toolbar click and no helper window.
-let inPage = null;
-async function startInPage() {
-  if (inPage) return;
-  const { names = "" } = await chrome.storage.local.get("names");
-  const list = names.split(",").map(n => n.trim()).filter(Boolean);
-  if (!list.length) throw new Error("Add your name in the Name Ping popup first.");
-  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Rec) throw new Error("This Chrome has no speech recognition.");
-
-  const ctx = new AudioContext(), mix = ctx.createGain(), dest = ctx.createMediaStreamDestination();
-  mix.connect(dest);
-  ctx.resume().catch(() => {});
-  const analyser = ctx.createAnalyser(); analyser.fftSize = 512; mix.connect(analyser);
-  const data = new Uint8Array(analyser.fftSize), seen = new Set();
-  Object.assign(pillState, { names: list.join(", "), audio: "Waiting for meeting audio", rec: "Starting", heard: "", sent: "", err: "" });
-  const show = patch => { Object.assign(pillState, patch); renderPill(); };
-
-  const rec = new Rec();
-  rec.lang = "en-IN"; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 3;
-  let counts = {}, sent = 0, fatal = false;
-  rec.onstart = () => show({ rec: "Running" });
-  rec.onspeechstart = () => show({ rec: "Hearing speech" });
-  rec.onresult = e => {
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const text = e.results[i][0].transcript;
-      const n = Math.max(...Array.from(e.results[i], a => countNames(a.transcript, names)));
-      show({ heard: text.slice(-160) + (n ? "  [name found]" : "") });
-      if (n > (counts[i] || 0)) {
-        chrome.runtime.sendMessage({ type: "heard", source: "audio", text }).catch(() => {});
-        show({ sent: String(++sent) });
-      }
-      counts[i] = n;
-    }
-  };
-  rec.onerror = e => {
-    if (e.error === "no-speech" || e.error === "aborted") return;
-    if (/not-allowed|service-not-allowed|language-not-supported|audio-capture/.test(e.error)) fatal = true;
-    show({ rec: "Error: " + e.error, err: "Speech recognition error: " + e.error });
-  };
-  const begin = () => { counts = {}; try { rec.start(dest.stream.getAudioTracks()[0]); } catch (e) { fatal = true; show({ err: "Could not start: " + e.message }); } };
-  rec.onend = () => { if (!fatal && inPage) setTimeout(begin, 300); };
-
-  const stop = () => {
-    clearInterval(timer);
-    const was = inPage; inPage = null;
-    if (was) { fatal = true; try { rec.abort(); } catch {} ctx.close().catch(() => {}); }
-    for (const k of Object.keys(pillState)) delete pillState[k];
-    pillState.audio = "Not listening"; renderPill();
-  };
-  // Every 1s: pick up meeting audio as people join, and show whether sound is arriving.
-  let heardSound = false;
-  const timer = setInterval(() => {
-    if (!alive()) return stop();
-    const els = [...document.querySelectorAll("audio, video")];
-    for (const el of els) {
-      if (el.muted) continue;
-      // Meet usually sets srcObject; fall back to captureStream() for other kinds of media.
-      const st = el.srcObject instanceof MediaStream ? el.srcObject : (!el.paused && el.captureStream ? el.captureStream() : null);
-      if (!st) continue;
-      for (const t of st.getAudioTracks()) {
-        if (seen.has(t.id)) continue;
-        seen.add(t.id);
-        ctx.createMediaStreamSource(new MediaStream([t])).connect(mix);
-      }
-    }
-    pillState.src = `${els.length} media elements, ${seen.size} audio tracks`;
-    analyser.getByteTimeDomainData(data);
-    let peak = 0; for (const v of data) peak = Math.max(peak, Math.abs(v - 128));
-    if (peak > 3 && !heardSound) { heardSound = true; show({ audio: "Receiving sound" }); }
-    else if (!heardSound && seen.size) show({ audio: "Connected, waiting for someone to speak" });
-  }, 1000);
-  inPage = { stop };
-  begin();
-  renderPill();
+// Listen from inside the Meet page. The engine is src/content/hook.js (it runs in the page, where it can
+// see Meet's call connection). This side starts and stops it and shows its status.
+let inPage = null, hookWired = false;
+function wireHook() {
+  if (hookWired) return;
+  hookWired = true;
+  addEventListener("np-status", e => { if (!alive()) return; try { Object.assign(pillState, JSON.parse(e.detail)); renderPill(); } catch {} });
+  addEventListener("np-heard", e => {
+    if (!alive()) return;
+    try { chrome.runtime.sendMessage({ type: "heard", source: "audio", text: JSON.parse(e.detail).text }).catch(() => {}); } catch {}
+  });
+}
+function startInPage() {
+  if (inPage) return Promise.resolve();
+  wireHook();
+  return chrome.storage.local.get("names").then(({ names: saved = "" }) => new Promise((resolve, reject) => {
+    if (!saved.split(",").some(n => n.trim())) return reject(new Error("Add your name in the Name Ping popup first."));
+    const timer = setTimeout(() => reject(new Error("Rejoin the call once (the page was open before the extension loaded).")), 1500);
+    addEventListener("np-started", () => {
+      clearTimeout(timer);
+      inPage = { stop() { dispatchEvent(new CustomEvent("np-stop")); inPage = null; } };
+      renderPill(); resolve();
+    }, { once: true });
+    dispatchEvent(new CustomEvent("np-start", { detail: saved }));
+  }));
 }
 chrome.runtime.onMessage.addListener((m, _s, reply) => {
   if (m.type === "startInPage") { startInPage().then(() => reply({ ok: true }), e => reply({ ok: false, error: e.message })); return true; }
@@ -187,7 +138,7 @@ function place() {
   wrap.style.flexDirection = pos.side === "left" ? "row" : "row-reverse";
 }
 function makeBubble() {
-  bubble = document.createElement("div");
+  bubble = document.createElement("div"); bubble.dataset.namePing = "1";
   const root = bubble.attachShadow({ mode: "closed" });
   root.innerHTML = `
     <style>
@@ -248,3 +199,5 @@ chrome.runtime.onMessage.addListener(m => {
   if (m.type === "status") { Object.assign(pillState, m); renderPill(); }
   if (m.type === "note") { pillState.note = m.text; renderPill(); ringBubble(); }
 });
+
+})();

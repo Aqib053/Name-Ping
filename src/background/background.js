@@ -132,7 +132,12 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
 chrome.tabs.onRemoved.addListener(left);
 
 // First install: open a small setup window so the user can type their name.
-chrome.runtime.onInstalled.addListener(({ reason }) => {
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  // After a reload, Meet tabs that are already open keep an orphaned old script. Give them fresh ones.
+  for (const tab of await chrome.tabs.query({ url: "https://meet.google.com/*" })) {
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["src/lib/matcher.js", "src/content/content.js"] }).catch(() => {});
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", files: ["src/lib/matcher.js", "src/content/hook.js"] }).catch(() => {});
+  }
   if (reason === "install")
     chrome.windows.create({ url: "src/setup/setup.html", type: "popup", width: 480, height: 560 });
 });
