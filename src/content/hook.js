@@ -33,7 +33,7 @@
   function start(names) {
     emit("started", {});
     if (eng) return;
-    const st = { names: names.split(",").map(n => n.trim()).filter(Boolean).join(", "), audio: "Waiting for meeting audio", rec: "Starting", heard: "", sent: "", src: "", err: "" };
+    const st = { names: names.split(",").map(n => n.trim()).filter(Boolean).join(", "), audio: "Waiting for meeting audio", rec: "Starting", heard: "", sent: "", src: "", lvl: "", err: "" };
     const push = p => { Object.assign(st, p); emit("status", st); };
     const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Rec) return push({ rec: "", err: "This Chrome has no speech recognition." });
@@ -43,6 +43,7 @@
     ctx.resume().catch(() => {});
     const analyser = ctx.createAnalyser(); analyser.fftSize = 512; mix.connect(analyser);
     const data = new Uint8Array(analyser.fftSize);
+    const meters = [];
     let connected = 0, heardSound = false, fatal = false, sent = 0, counts = {};
 
     const connect = t => {
@@ -50,7 +51,10 @@
       try {
         const stream = new MediaStream([t]);
         const a = new Audio(); a.muted = true; a.srcObject = stream; a.play().catch(() => {});   // Chrome only feeds Web Audio from a remote stream that is attached to an element
-        ctx.createMediaStreamSource(stream).connect(mix);
+        const src = ctx.createMediaStreamSource(stream);
+        src.connect(mix);
+        const an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an);   // one meter per track, to see which one carries sound
+        meters.push({ t, an, data: new Uint8Array(an.fftSize) });
         connected++;
       } catch {}
     };
@@ -81,7 +85,13 @@
     const timer = setInterval(() => {
       analyser.getByteTimeDomainData(data);
       let peak = 0; for (const v of data) peak = Math.max(peak, Math.abs(v - 128));
-      const p = { src: `${tracks.length} meeting audio tracks seen, ${connected} connected` };
+      if (ctx.state !== "running") ctx.resume().catch(() => {});
+      const lvl = meters.map((m, i) => {
+        m.an.getByteTimeDomainData(m.data);
+        let pk = 0; for (const v of m.data) pk = Math.max(pk, Math.abs(v - 128));
+        return `#${i + 1} ${m.t.readyState}${m.t.muted ? " muted" : ""} ${pk}`;
+      }).join(" | ");
+      const p = { src: `${tracks.length} meeting audio tracks seen, ${connected} connected, audio engine ${ctx.state}`, lvl };
       if (peak > 3 && !heardSound) { heardSound = true; p.audio = "Receiving sound"; }
       else if (!heardSound && connected) p.audio = "Connected, waiting for someone to speak";
       push(p);
