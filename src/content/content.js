@@ -76,7 +76,7 @@ function showPrompt() {
       if (r?.ok) return hidePrompt();
       if (/icon once/i.test(r?.error || "")) {          // Chrome wants a toolbar click or the shortcut
         chrome.runtime.sendMessage({ type: "wantStart" });
-        root.getElementById("t").textContent = "One click left: click the Name Ping icon at the top right. It opens and starts listening.";
+        root.getElementById("t").textContent = "Click the Name Ping icon at the top right, or press Option+Shift+L. It starts listening and shows Stop.";
       } else root.getElementById("t").textContent = r?.error || "Could not start listening.";
       root.querySelector(".go").remove();
     } },
