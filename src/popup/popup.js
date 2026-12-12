@@ -39,14 +39,19 @@ $("listen").onclick = async () => {
     }
     if (!$("names").value.trim()) throw new Error("Add at least one name first.");
     await save();
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab?.url?.startsWith("https://meet.google.com/")) throw new Error("Open your Google Meet tab first, then click here.");
-    const id = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
-    const win = await chrome.windows.create({ url: "src/listener/listener.html?id=" + id + "&tab=" + tab.id, type: "popup", width: 380, height: 300 });
-    await chrome.storage.session.set({ listener: { tabId: tab.id, windowId: win.id } });
-    chrome.action.setBadgeText({ tabId: tab.id, text: "" });
-    window.close();                                  // started: get out of the way
+    const tabs = await chrome.tabs.query({ url: "https://meet.google.com/*" });
+    const inCall = t => /^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}/.test(t.url || "");
+    const tab = tabs.find(t => t.active && inCall(t)) || tabs.find(inCall);
+    if (!tab) throw new Error("Open your Google Meet call first, then click here.");
+    const r = await chrome.runtime.sendMessage({ type: "start", tabId: tab.id });
+    if (!r?.ok) throw new Error(r?.error || "Could not start listening.");
+    await refresh();                                 // stay open: shows Listening and Stop
   } catch (e) { $("msg").textContent = e.message; }
 };
 
-refresh();
+refresh().then(async () => {
+  // The banner's Start listening asks for this: the toolbar click is what lets Chrome capture the tab.
+  const { wantStart = 0 } = await chrome.storage.session.get("wantStart");
+  await chrome.storage.session.remove("wantStart");
+  if (Date.now() - wantStart < 90000 && !(await getListener())) $("listen").click();
+});

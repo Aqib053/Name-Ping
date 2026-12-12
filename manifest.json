@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Name Ping for Meet",
-  "version": "0.5.5",
+  "version": "0.7.3",
   "minimum_chrome_version": "139",
   "permissions": [
     "storage",
@@ -9,6 +9,9 @@
     "tabCapture",
     "offscreen",
     "activeTab"
+  ],
+  "host_permissions": [
+    "https://meet.google.com/*"
   ],
   "background": {
     "service_worker": "src/background/background.js"
@@ -36,6 +39,12 @@
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
+  },
+  "commands": {
+    "start-listening": {
+      "suggested_key": { "default": "Alt+Shift+L", "mac": "Alt+Shift+L" },
+      "description": "Start listening for your name in this Meet call"
+    }
   },
   "options_page": "src/setup/setup.html"
 }

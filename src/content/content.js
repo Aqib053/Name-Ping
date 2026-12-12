@@ -72,9 +72,12 @@ function showBanner(text, buttons, autoHideMs) {
 function showPrompt() {
   showBanner("Meeting started. Listen for your name?", [
     { label: "Start listening", cls: "go", onClick: async root => {
-      const r = await chrome.runtime.sendMessage({ type: "openPopup" }).catch(() => null);
+      const r = await chrome.runtime.sendMessage({ type: "start" }).catch(() => null);
       if (r?.ok) return hidePrompt();
-      root.getElementById("t").textContent = "Click the Name Ping icon in the toolbar, then Start listening.";
+      if (/icon once/i.test(r?.error || "")) {          // Chrome wants a toolbar click or the shortcut
+        chrome.runtime.sendMessage({ type: "wantStart" });
+        root.getElementById("t").textContent = "One click left: click the Name Ping icon at the top right. It opens and starts listening.";
+      } else root.getElementById("t").textContent = r?.error || "Could not start listening.";
       root.querySelector(".go").remove();
     } },
     { label: "Not now", cls: "no", onClick: hidePrompt }
@@ -90,30 +93,76 @@ chrome.runtime.onMessage.addListener((m, _sender, reply) => {
   ]);
 });
 
-// Small status box: shows what audio mode hears and what happened to each alert.
-let pill, pillBody, pillTimer;
+// Floating Name Ping bubble (like iPhone AssistiveTouch): small, drag it to either side, click to open details.
+let bubble, wrap, panelEl, dotEl, bubbleTimer, isOpen = false, ringTimer;
+let pos = { side: "left", top: null };
 const pillState = {};
+chrome.storage.local.get("bubblePos").then(d => { if (d.bubblePos) { pos = d.bubblePos; place(); } });
 const esc = t => String(t || "").replace(/[<>&]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]));
+
+function place() {
+  if (!wrap) return;
+  const top = Math.min(Math.max(pos.top ?? innerHeight - 200, 8), innerHeight - 56);
+  wrap.style.top = top + "px";
+  wrap.style.left = pos.side === "left" ? "8px" : "auto";
+  wrap.style.right = pos.side === "right" ? "8px" : "auto";
+  wrap.style.flexDirection = pos.side === "left" ? "row" : "row-reverse";
+}
+function makeBubble() {
+  bubble = document.createElement("div");
+  const root = bubble.attachShadow({ mode: "closed" });
+  root.innerHTML = `
+    <style>
+      #w { position: fixed; z-index: 2147483647; display: flex; align-items: flex-start; gap: 8px; font: 12px/1.45 system-ui, sans-serif; }
+      #b { width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0; cursor: grab; position: relative;
+        background: #26211c; box-shadow: 0 4px 14px rgba(0,0,0,.45); touch-action: none; flex: none; }
+      #b svg { width: 22px; height: 22px; margin: 11px; fill: #f08a4b; }
+      #dot { position: absolute; right: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: #7c746b; border: 2px solid #26211c; }
+      #dot.ok { background: #5fbf7a; } #dot.err { background: #ff6b5a; }
+      #b.ring { animation: ring .5s ease-in-out 6; }
+      @keyframes ring { 0%,100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+      #p { display: none; max-width: 300px; padding: 10px 12px; background: #26211c; color: #f4efe9; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+      #p.open { display: block; }
+      b { color: #f08a4b; } .e { color: #ff9b8a; }
+    </style>
+    <div id="w"><button id="b" aria-label="Name Ping"><svg viewBox="0 0 24 24"><rect x="3" y="10" width="2.6" height="4" rx="1.3"/><rect x="7.6" y="6" width="2.6" height="12" rx="1.3"/><rect x="12.2" y="3" width="2.6" height="18" rx="1.3"/><rect x="16.8" y="8" width="2.6" height="8" rx="1.3"/></svg><span id="dot"></span></button><div id="p"></div></div>`;
+  wrap = root.getElementById("w"); panelEl = root.getElementById("p"); dotEl = root.getElementById("dot");
+  const btn = root.getElementById("b");
+  let start = null, dragged = false;
+  btn.onpointerdown = e => { start = { x: e.clientX, y: e.clientY }; dragged = false; btn.setPointerCapture(e.pointerId); btn.style.cursor = "grabbing"; };
+  btn.onpointermove = e => {
+    if (!start) return;
+    if (Math.abs(e.clientX - start.x) + Math.abs(e.clientY - start.y) > 6) dragged = true;
+    if (!dragged) return;
+    wrap.style.left = e.clientX - 22 + "px"; wrap.style.right = "auto"; wrap.style.top = e.clientY - 22 + "px";
+  };
+  btn.onpointerup = e => {
+    btn.style.cursor = "grab";
+    if (dragged) {                                   // snap to the nearest side
+      pos = { side: e.clientX < innerWidth / 2 ? "left" : "right", top: e.clientY - 22 };
+      place(); chrome.storage.local.set({ bubblePos: pos });
+    } else { isOpen = !isOpen; panelEl.classList.toggle("open", isOpen); }
+    start = null;
+  };
+  document.documentElement.appendChild(bubble);
+  place();
+}
 function renderPill() {
-  if (!pill) {
-    pill = document.createElement("div");
-    const root = pill.attachShadow({ mode: "closed" });
-    root.innerHTML = `
-      <style>#d { position: fixed; left: 16px; bottom: 96px; z-index: 2147483647; max-width: 340px;
-        padding: 10px 12px; background: #26211c; color: #f4efe9; border-radius: 10px;
-        font: 12px/1.45 system-ui, sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
-        b { color: #f08a4b; } .e { color: #ff9b8a; }</style><div id="d"></div>`;
-    pillBody = root.getElementById("d");
-    document.documentElement.appendChild(pill);
-  }
+  if (!bubble) makeBubble();
   const s = pillState, line = (k, v) => (v ? `<br>${k}: ${esc(v)}` : "");
-  pillBody.innerHTML = "<b>Name Ping</b>" + line("Listening for", s.names) + line("Audio", s.audio) +
+  panelEl.innerHTML = "<b>Name Ping</b>" + line("Listening for", s.names) + line("Audio", s.audio) +
     line("Speech", s.rec) + line("Heard", s.heard) + line("Alerts requested", s.sent) + line("Last alert", s.note) +
     (s.err ? `<br><span class="e">${esc(s.err)}</span>` : "");
-  clearTimeout(pillTimer);
-  pillTimer = setTimeout(() => { pill?.remove(); pill = null; }, 7000);   // nothing new: hide
+  dotEl.className = s.err ? "err" : (/Receiving|Hearing|Running/.test((s.audio || "") + (s.rec || "")) ? "ok" : "");
+  clearTimeout(bubbleTimer);
+  bubbleTimer = setTimeout(() => { bubble?.remove(); bubble = null; isOpen = false; }, 7000);   // listener stopped
+}
+function ringBubble() {
+  wrap?.querySelector("#b")?.classList.add("ring");
+  clearTimeout(ringTimer);
+  ringTimer = setTimeout(() => wrap?.querySelector("#b")?.classList.remove("ring"), 3500);
 }
 chrome.runtime.onMessage.addListener(m => {
   if (m.type === "status") { Object.assign(pillState, m); renderPill(); }
-  if (m.type === "note") { pillState.note = m.text; renderPill(); }
+  if (m.type === "note") { pillState.note = m.text; renderPill(); ringBubble(); }
 });
