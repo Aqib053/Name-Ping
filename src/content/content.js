@@ -74,7 +74,10 @@ function showPrompt() {
     { label: "Start listening", cls: "go", onClick: async root => {
       const r = await chrome.runtime.sendMessage({ type: "start" }).catch(() => null);
       if (r?.ok) return hidePrompt();
-      root.getElementById("t").textContent = r?.error || "Could not start. Click the Name Ping icon in the toolbar.";
+      if (/icon once/i.test(r?.error || "")) {          // Chrome wants a toolbar click or the shortcut
+        chrome.runtime.sendMessage({ type: "wantStart" });
+        root.getElementById("t").textContent = "Click the Name Ping icon (or press Option+Shift+L). It starts by itself.";
+      } else root.getElementById("t").textContent = r?.error || "Could not start listening.";
       root.querySelector(".go").remove();
     } },
     { label: "Not now", cls: "no", onClick: hidePrompt }

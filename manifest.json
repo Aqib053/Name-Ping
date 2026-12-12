@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Name Ping for Meet",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "minimum_chrome_version": "139",
   "permissions": [
     "storage",
@@ -39,6 +39,12 @@
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
+  },
+  "commands": {
+    "start-listening": {
+      "suggested_key": { "default": "Alt+Shift+L", "mac": "Alt+Shift+L" },
+      "description": "Start listening for your name in this Meet call"
+    }
   },
   "options_page": "src/setup/setup.html"
 }

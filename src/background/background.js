@@ -67,6 +67,18 @@ async function closeListeners(tabId) {
 }
 const left = closeListeners;
 
+// Keyboard shortcut: Chrome treats it like a click on the icon, so tab capture is allowed.
+chrome.commands.onCommand.addListener(async cmd => {
+  if (cmd !== "start-listening") return;
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  try {
+    if (!tab || !/^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}/.test(tab.url || "")) throw new Error("Open your Google Meet call first.");
+    await startListening(tab.id);
+  } catch (e) {
+    chrome.notifications.create({ type: "basic", iconUrl: chrome.runtime.getURL("icons/icon128.png"), title: "Name Ping", message: e.message }).catch(() => {});
+  }
+});
+
 // Start listening to a Meet tab. Used by the popup button and by the banner on the page.
 async function startListening(tabId) {
   const { names = "" } = await chrome.storage.local.get("names");
@@ -83,6 +95,7 @@ async function startListening(tabId) {
   chrome.action.setBadgeText({ tabId, text: "" });
 }
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (m.type === "wantStart") { chrome.storage.session.set({ wantStart: Date.now() }); return; }
   if (m.type === "start") {
     startListening(m.tabId ?? sender.tab?.id).then(() => reply({ ok: true }), e => reply({ ok: false, error: e.message }));
     return true;

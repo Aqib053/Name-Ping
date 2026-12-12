@@ -49,4 +49,9 @@ $("listen").onclick = async () => {
   } catch (e) { $("msg").textContent = e.message; }
 };
 
-refresh();
+refresh().then(async () => {
+  // The banner's Start listening asks for this: the toolbar click is what lets Chrome capture the tab.
+  const { wantStart = 0 } = await chrome.storage.session.get("wantStart");
+  await chrome.storage.session.remove("wantStart");
+  if (Date.now() - wantStart < 90000 && !(await getListener())) $("listen").click();
+});
