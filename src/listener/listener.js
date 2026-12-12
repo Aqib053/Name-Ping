@@ -104,6 +104,7 @@ async function main() {
   start();
 }
 main().catch(e => {
+  setTimeout(closeSelf, 8000);                         // do not leave a failed window behind
   say("audio", "Could not start");
   fail(/tab capture/i.test(e.message) ? "Chrome could not capture the tab. Close extra Name Ping windows, then press Start listening again." : e.message);
 });

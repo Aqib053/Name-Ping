@@ -54,6 +54,15 @@ chrome.runtime.onMessage.addListener((m, sender) => {
 async function joined(tabId) {
   chrome.action.setBadgeText({ tabId, text: "ON?" });
 }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function listenerPages(tabId) {
+  const pages = await chrome.tabs.query({ url: chrome.runtime.getURL("src/listener/*") });
+  return pages.filter(p => new URL(p.url).searchParams.get("tab") === String(tabId));
+}
+async function isCaptured(tabId) {
+  const infos = await chrome.tabCapture.getCapturedTabs().catch(() => []);
+  return infos.some(i => i.tabId === tabId && (i.status === "active" || i.status === "pending"));
+}
 // Close every listener window for this Meet tab (also finds ones the stored record lost).
 async function closeListeners(tabId) {
   const { listener } = await chrome.storage.session.get("listener");
@@ -61,9 +70,7 @@ async function closeListeners(tabId) {
     await chrome.storage.session.remove("listener");
     await chrome.windows.remove(listener.windowId).catch(() => {});
   }
-  const pages = await chrome.tabs.query({ url: chrome.runtime.getURL("src/listener/*") });
-  for (const p of pages)
-    if (new URL(p.url).searchParams.get("tab") === String(tabId)) await chrome.windows.remove(p.windowId).catch(() => {});
+  for (const p of await listenerPages(tabId)) await chrome.windows.remove(p.windowId).catch(() => {});
 }
 const left = closeListeners;
 
@@ -83,7 +90,15 @@ chrome.commands.onCommand.addListener(async cmd => {
 async function startListening(tabId) {
   const { names = "" } = await chrome.storage.local.get("names");
   if (!names.trim()) throw new Error("Add your name in the Name Ping popup first.");
-  await closeListeners(tabId);                         // an old window would still hold the tab audio
+  // Already listening to this tab? Keep that one, never open a second window.
+  const pages = await listenerPages(tabId);
+  if (pages.length === 1 && await isCaptured(tabId)) {
+    await chrome.storage.session.set({ listener: { tabId, windowId: pages[0].windowId } });
+    return;
+  }
+  await closeListeners(tabId);                         // clear failed or duplicate windows
+  for (let i = 0; i < 10 && await isCaptured(tabId); i++) await sleep(300);   // let Chrome release the tab audio
+  if (await isCaptured(tabId)) throw new Error("An old capture still holds this tab. Refresh the Meet tab (Cmd+R) and try again.");
   let id;
   try { id = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId }); }
   catch (e) { throw new Error(/invoked/i.test(e.message) ? "Click the Name Ping icon once, then press Start listening." : "Chrome would not capture this tab: " + e.message); }
