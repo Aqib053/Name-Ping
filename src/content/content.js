@@ -134,15 +134,19 @@ async function startInPage() {
   let heardSound = false;
   const timer = setInterval(() => {
     if (!alive()) return stop();
-    for (const el of document.querySelectorAll("audio, video")) {
-      const st = el.srcObject;
-      if (!(st instanceof MediaStream) || el.muted) continue;
+    const els = [...document.querySelectorAll("audio, video")];
+    for (const el of els) {
+      if (el.muted) continue;
+      // Meet usually sets srcObject; fall back to captureStream() for other kinds of media.
+      const st = el.srcObject instanceof MediaStream ? el.srcObject : (!el.paused && el.captureStream ? el.captureStream() : null);
+      if (!st) continue;
       for (const t of st.getAudioTracks()) {
         if (seen.has(t.id)) continue;
         seen.add(t.id);
         ctx.createMediaStreamSource(new MediaStream([t])).connect(mix);
       }
     }
+    pillState.src = `${els.length} media elements, ${seen.size} audio tracks`;
     analyser.getByteTimeDomainData(data);
     let peak = 0; for (const v of data) peak = Math.max(peak, Math.abs(v - 128));
     if (peak > 3 && !heardSound) { heardSound = true; show({ audio: "Receiving sound" }); }
@@ -225,7 +229,7 @@ function removeBubble() { clearTimeout(bubbleTimer); bubble?.remove(); bubble = 
 function renderPill() {
   if (!bubble) makeBubble();
   const s = pillState, line = (k, v) => (v ? `<br>${k}: ${esc(v)}` : "");
-  panelEl.innerHTML = "<b>Name Ping</b>" + line("Listening for", s.names) + line("Audio", s.audio) +
+  panelEl.innerHTML = "<b>Name Ping</b>" + line("Listening for", s.names) + line("Audio", s.audio) + line("Found", s.src) +
     line("Speech", s.rec) + line("Heard", s.heard) + line("Alerts requested", s.sent) + line("Last alert", s.note) +
     (s.err ? `<br><span class="e">${esc(s.err)}</span>` : "") +
     `<br><button id="go" style="margin-top:8px;font:inherit;border:0;border-radius:8px;padding:6px 10px;cursor:pointer;background:#f08a4b;color:#1a1612;font-weight:600">${inPage ? "Stop listening" : "Start listening"}</button>`;
