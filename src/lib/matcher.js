@@ -9,18 +9,20 @@ function editDistance(a, b) {
   }
   return prev[b.length];
 }
-// Sound-alike key: Aqib, Akib, Aakib, Aquib, Aqeeb all become "akab".
+// Sound-alike key: Aqib, Akib, Aakib, Aquib, Aqeeb all become "akab"; Varun, Warun, Varoon become "baran".
 function soundKey(w) {
   return w.toLowerCase()
     .replace(/qu|ck|q|c/g, "k").replace(/ph/g, "f").replace(/x/g, "ks")
+    .replace(/sh/g, "s").replace(/th/g, "t").replace(/[zj]/g, "s")      // Shiva/Siva, Zunita/Sunita
+    .replace(/[vw]/g, "b")                                                // Varun/Warun/Barun
     .replace(/h/g, "").replace(/[aeiouy]+/g, "a").replace(/(.)\1+/g, "$1");
 }
 function sameName(word, name) {
   if (word === name) return true;
-  if (name.length >= 5 && editDistance(word, name) <= 1) return true;
+  if (name.length >= 5 && word[0] === name[0] && editDistance(word, name) <= 1) return true;   // same first letter, so Arun is not Varun
   const kw = soundKey(word), kn = soundKey(name);
   if (kn.length < 3) return false;                       // too short to match by sound
-  return kw === kn || (kn.length >= 6 && editDistance(kw, kn) <= 1);
+  return kw === kn || (kn.length >= 6 && kw[0] === kn[0] && editDistance(kw, kn) <= 1);
 }
 // Returns [{ word, ctx }] for every hit. ctx = the 3 words before it, used to tell repeats apart.
 function findNames(text, names) {
