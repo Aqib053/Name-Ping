@@ -76,12 +76,6 @@ async function main() {
   rec.continuous = true;
   rec.interimResults = true;
   rec.maxAlternatives = 5;          // also check the other guesses for your name
-  // Ask Chrome to favour your names, where this version supports it (it is ignored otherwise).
-  try {
-    if (window.SpeechRecognitionPhrase && "phrases" in rec)
-      rec.phrases = names.split(",").map(n => n.trim()).filter(Boolean).map(n => new SpeechRecognitionPhrase(n, 3.0));
-  } catch {}
-
   let counts = {}, fatal = false;
   rec.onstart = () => say("rec", "Running");
   rec.onspeechstart = () => say("rec", "Hearing speech");
