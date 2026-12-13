@@ -86,7 +86,7 @@ async function main() {
       const n = Math.max(...Array.from(e.results[i], a => countNames(a.transcript, names)));
       say("heard", text.slice(-160) + (n ? "  [name found]" : ""));
       if (n > (counts[i] || 0)) {
-        chrome.runtime.sendMessage({ type: "heard", source: "audio", text }).catch(() => {});
+        chrome.runtime.sendMessage({ type: "heard", source: "audio", text, tabId: meetTab }).catch(() => {});
         state.sent = (+state.sent || 0) + 1; send();
       }
       counts[i] = n;

@@ -46,7 +46,7 @@ async function askOnTab(tabId) {
     e => note(tabId, "rang, banner failed: " + e.message));
 }
 chrome.runtime.onMessage.addListener((m, sender) => {
-  if (m.type === "heard") ping(m.source, m.text, sender.tab?.id);
+  if (m.type === "heard") ping(m.source, m.text, m.tabId ?? sender.tab?.id);   // audio alerts come from the helper window, so the message names the Meet tab
   if (m.type === "snooze") chrome.storage.session.set({ snoozeUntil: Date.now() + SNOOZE_MS });
 });
 
