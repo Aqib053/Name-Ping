@@ -111,6 +111,10 @@ async function startListening(tabId) {
   chrome.action.setBadgeText({ tabId, text: "" });
 }
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (m.type === "newStreamId") {
+    chrome.tabCapture.getMediaStreamId({ targetTabId: m.tabId }).then(id => reply({ id }), e => reply({ error: e.message }));
+    return true;
+  }
   if (m.type === "stop") { closeListeners(sender.tab.id); return; }
   if (m.type === "wantStart") { chrome.storage.session.set({ wantStart: Date.now() }); return; }
   if (m.type === "start") {

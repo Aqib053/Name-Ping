@@ -45,10 +45,20 @@ async function main() {
   if (!names.trim()) return fail("Add your name in the Name Ping popup first.");
 
   state.names = names;
-  const id = new URLSearchParams(location.search).get("id");
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: id } }
-  });
+  let id = new URLSearchParams(location.search).get("id"), stream;
+  // Right after a reload or a restart, Chrome may still hold the tab for a few seconds. Wait and try again.
+  for (let i = 0; ; i++) {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: id } } });
+      break;
+    } catch (e) {
+      if (i >= 7) throw e;
+      say("audio", "Waiting for Chrome to free the tab");
+      await new Promise(r => setTimeout(r, 1000));
+      const r = await chrome.runtime.sendMessage({ type: "newStreamId", tabId: meetTab }).catch(() => null);
+      if (r?.id) id = r.id;                            // each try needs a fresh id
+    }
+  }
   say("audio", "Connected to the meeting tab");
 
   // Capturing mutes the tab, so play the audio back to you.
@@ -106,5 +116,5 @@ async function main() {
 main().catch(e => {
   setTimeout(closeSelf, 8000);                         // do not leave a failed window behind
   say("audio", "Could not start");
-  fail(/tab capture/i.test(e.message) ? "Chrome could not capture the tab. Close extra Name Ping windows, then press Start listening again." : e.message);
+  fail(/tab capture/i.test(e.message) ? "Chrome still holds an old capture of this tab. Refresh the Meet tab (Cmd+R) once, then press Start listening." : e.message);
 });
