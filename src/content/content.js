@@ -36,7 +36,7 @@ every(() => {
   const now = !!document.querySelector('[aria-label*="Leave call" i]');
   if (now !== inCall) {
     chrome.runtime.sendMessage({ type: now ? "joined" : "left" });
-    if (now) { showPrompt(); pillState.audio = "Not listening"; renderPill(); } else { hidePrompt(); inPage?.stop(); removeBubble(); }   // bubble lives for the whole call
+    if (now) { showPrompt(); pillState.audio = "Not listening"; renderPill(); } else { hidePrompt(); removeBubble(); }   // bubble lives for the whole call
   }
   inCall = now;
 }, 1000);
@@ -74,44 +74,18 @@ function showBanner(text, buttons, autoHideMs) {
 function showPrompt() {
   showBanner("Meeting started. Listen for your name?", [
     { label: "Start listening", cls: "go", onClick: async root => {
-      try { await startInPage(); showBanner("Listening for your name.", [], 2500); }
-      catch (e) { root.getElementById("t").textContent = e.message; root.querySelector(".go")?.remove(); }
+      const r = await chrome.runtime.sendMessage({ type: "start" }).catch(() => null);
+      if (r?.ok) return hidePrompt();
+      if (/icon once/i.test(r?.error || "")) {          // Chrome wants a toolbar click or the shortcut
+        chrome.runtime.sendMessage({ type: "wantStart" });
+        root.getElementById("t").textContent = "Click the Name Ping icon at the top right (or press Option+Shift+L). It starts listening.";
+      } else root.getElementById("t").textContent = r?.error || "Could not start listening.";
+      root.querySelector(".go")?.remove();
     } },
     { label: "Not now", cls: "no", onClick: hidePrompt }
   ], 30000);
 }
 
-// Listen from inside the Meet page. The engine is src/content/hook.js (it runs in the page, where it can
-// see Meet's call connection). This side starts and stops it and shows its status.
-let inPage = null, hookWired = false;
-function wireHook() {
-  if (hookWired) return;
-  hookWired = true;
-  addEventListener("np-status", e => { if (!alive()) return; try { Object.assign(pillState, JSON.parse(e.detail)); renderPill(); } catch {} });
-  addEventListener("np-heard", e => {
-    if (!alive()) return;
-    try { chrome.runtime.sendMessage({ type: "heard", source: "audio", text: JSON.parse(e.detail).text }).catch(() => {}); } catch {}
-  });
-}
-function startInPage() {
-  if (inPage) return Promise.resolve();
-  wireHook();
-  return chrome.storage.local.get("names").then(({ names: saved = "" }) => new Promise((resolve, reject) => {
-    if (!saved.split(",").some(n => n.trim())) return reject(new Error("Add your name in the Name Ping popup first."));
-    const timer = setTimeout(() => reject(new Error("Rejoin the call once (the page was open before the extension loaded).")), 1500);
-    addEventListener("np-started", () => {
-      clearTimeout(timer);
-      inPage = { stop() { dispatchEvent(new CustomEvent("np-stop")); inPage = null; } };
-      renderPill(); resolve();
-    }, { once: true });
-    dispatchEvent(new CustomEvent("np-start", { detail: saved }));
-  }));
-}
-chrome.runtime.onMessage.addListener((m, _s, reply) => {
-  if (m.type === "startInPage") { startInPage().then(() => reply({ ok: true }), e => reply({ ok: false, error: e.message })); return true; }
-  if (m.type === "stopInPage") { inPage?.stop(); reply({ ok: true }); }
-  if (m.type === "inPageStatus") reply({ on: !!inPage });
-});
 // After a ping: Yes = quiet for 2 minutes. No answer or No = it keeps ringing on every mention.
 chrome.runtime.onMessage.addListener((m, _sender, reply) => {
   if (m.type !== "ask") return;
@@ -126,6 +100,7 @@ chrome.runtime.onMessage.addListener((m, _sender, reply) => {
 let bubble, wrap, panelEl, dotEl, bubbleTimer, isOpen = false, ringTimer;
 let pos = { side: "left", top: null };
 const pillState = {};
+const listening = s => !!s.audio && s.audio !== "Not listening";
 chrome.storage.local.get("bubblePos").then(d => { if (d.bubblePos) { pos = d.bubblePos; place(); } });
 const esc = t => String(t || "").replace(/[<>&]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]));
 
@@ -180,15 +155,22 @@ function removeBubble() { clearTimeout(bubbleTimer); bubble?.remove(); bubble = 
 function renderPill() {
   if (!bubble) makeBubble();
   const s = pillState, line = (k, v) => (v ? `<br>${k}: ${esc(v)}` : "");
-  panelEl.innerHTML = "<b>Name Ping</b>" + line("Listening for", s.names) + line("Audio", s.audio) + line("Found", s.src) + line("Track levels", s.lvl) +
+  panelEl.innerHTML = "<b>Name Ping</b>" + line("Listening for", s.names) + line("Audio", s.audio) + line("Network audio", s.rtp) +
     line("Speech", s.rec) + line("Heard", s.heard) + line("Alerts requested", s.sent) + line("Last alert", s.note) +
     (s.err ? `<br><span class="e">${esc(s.err)}</span>` : "") +
-    `<br><button id="go" style="margin-top:8px;font:inherit;border:0;border-radius:8px;padding:6px 10px;cursor:pointer;background:#f08a4b;color:#1a1612;font-weight:600">${inPage ? "Stop listening" : "Start listening"}</button>`;
-  panelEl.querySelector("#go").onclick = () => { if (inPage) inPage.stop(); else startInPage().catch(e => { pillState.err = e.message; renderPill(); }); };
+    `<br><button id="go" style="margin-top:8px;font:inherit;border:0;border-radius:8px;padding:6px 10px;cursor:pointer;background:#f08a4b;color:#1a1612;font-weight:600">${listening(s) ? "Stop listening" : "Start listening"}</button>`;
+  panelEl.querySelector("#go").onclick = async () => {
+    if (listening(s)) { chrome.runtime.sendMessage({ type: "stop" }); return; }
+    const r = await chrome.runtime.sendMessage({ type: "start" }).catch(() => null);
+    if (r?.ok) return;
+    if (/icon once/i.test(r?.error || "")) { chrome.runtime.sendMessage({ type: "wantStart" }); pillState.err = "Click the Name Ping icon at the top right (or press Option+Shift+L)."; }
+    else pillState.err = r?.error || "Could not start listening.";
+    renderPill();
+  };
   dotEl.className = s.err ? "err" : (/Receiving|Hearing|Running/.test((s.audio || "") + (s.rec || "")) ? "ok" : "");
   clearTimeout(bubbleTimer);
   // No heartbeat for 7s means the listener stopped: keep the bubble, show "Not listening".
-  bubbleTimer = setTimeout(() => { if (inPage) return; for (const k of Object.keys(pillState)) delete pillState[k]; pillState.audio = "Not listening"; renderPill(); }, 7000);
+  bubbleTimer = setTimeout(() => { for (const k of Object.keys(pillState)) delete pillState[k]; pillState.audio = "Not listening"; renderPill(); }, 7000);
 }
 function ringBubble() {
   wrap?.querySelector("#b")?.classList.add("ring");

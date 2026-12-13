@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Name Ping for Meet",
-  "version": "0.9.1",
+  "version": "0.10.1",
   "minimum_chrome_version": "139",
   "permissions": [
     "storage",
@@ -34,17 +34,6 @@
         "src/lib/matcher.js",
         "src/content/content.js"
       ]
-    },
-    {
-      "matches": [
-        "https://meet.google.com/*"
-      ],
-      "js": [
-        "src/lib/matcher.js",
-        "src/content/hook.js"
-      ],
-      "run_at": "document_start",
-      "world": "MAIN"
     }
   ],
   "icons": {
