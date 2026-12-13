@@ -80,7 +80,7 @@ chrome.commands.onCommand.addListener(async cmd => {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   try {
     if (!tab || !/^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}/.test(tab.url || "")) throw new Error("Open your Google Meet call first.");
-    await chrome.tabs.sendMessage(tab.id, { type: "startInPage" });
+    await startListening(tab.id);
     chrome.action.openPopup().catch(() => {});      // show Listening and Stop
   } catch (e) {
     chrome.notifications.create({ type: "basic", iconUrl: chrome.runtime.getURL("icons/icon128.png"), title: "Name Ping", message: e.message }).catch(() => {});
@@ -111,6 +111,7 @@ async function startListening(tabId) {
   chrome.action.setBadgeText({ tabId, text: "" });
 }
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (m.type === "stop") { closeListeners(sender.tab.id); return; }
   if (m.type === "wantStart") { chrome.storage.session.set({ wantStart: Date.now() }); return; }
   if (m.type === "start") {
     startListening(m.tabId ?? sender.tab?.id).then(() => reply({ ok: true }), e => reply({ ok: false, error: e.message }));
@@ -136,7 +137,6 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   // After a reload, Meet tabs that are already open keep an orphaned old script. Give them fresh ones.
   for (const tab of await chrome.tabs.query({ url: "https://meet.google.com/*" })) {
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["src/lib/matcher.js", "src/content/content.js"] }).catch(() => {});
-    chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", files: ["src/lib/matcher.js", "src/content/hook.js"] }).catch(() => {});
   }
   if (reason === "install")
     chrome.windows.create({ url: "src/setup/setup.html", type: "popup", width: 480, height: 560 });
