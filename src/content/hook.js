@@ -9,8 +9,11 @@
 
   const tracks = window.__namePingTracks || (window.__namePingTracks = []);   // every remote audio track Meet has received
   const onTrack = new Set();
-  const addTrack = t => {
-    if (!t || t.kind !== "audio" || tracks.includes(t)) return;
+  const receivers = window.__namePingRecv || (window.__namePingRecv = new Map());   // track -> RTCRtpReceiver
+  const addTrack = (t, receiver) => {
+    if (!t || t.kind !== "audio") return;
+    if (receiver) receivers.set(t, receiver);
+    if (tracks.includes(t)) return;
     tracks.push(t);
     onTrack.forEach(f => f(t));
   };
@@ -21,7 +24,7 @@
       if (!Orig) continue;
       const Patched = function (...args) {
         const pc = new Orig(...args);
-        pc.addEventListener("track", e => window.__namePingAdd && window.__namePingAdd(e.track));
+        pc.addEventListener("track", e => window.__namePingAdd && window.__namePingAdd(e.track, e.receiver));
         return pc;
       };
       Patched.prototype = Orig.prototype;
@@ -29,7 +32,7 @@
       window[key] = Patched;
     }
   }
-  window.__namePingAdd = t => { if (mine()) addTrack(t); };
+  window.__namePingAdd = (t, r) => { if (mine()) addTrack(t, r); };
 
   const emit = (type, obj) => window.dispatchEvent(new CustomEvent("np-" + type, { detail: JSON.stringify(obj) }));
   let eng = null;
@@ -39,7 +42,7 @@
   function start(names) {
     emit("started", {});
     if (eng) return;
-    const st = { names: names.split(",").map(n => n.trim()).filter(Boolean).join(", "), audio: "Waiting for meeting audio", rec: "Starting", heard: "", sent: "", src: "", lvl: "", err: "" };
+    const st = { names: names.split(",").map(n => n.trim()).filter(Boolean).join(", "), audio: "Waiting for meeting audio", rec: "Starting", heard: "", sent: "", src: "", lvl: "", rtp: "", err: "" };
     const push = p => { Object.assign(st, p); emit("status", st); };
     const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Rec) return push({ rec: "", err: "This Chrome has no speech recognition." });
@@ -56,7 +59,7 @@
       if (t.readyState === "ended") return;
       try {
         const stream = new MediaStream([t]);
-        const a = new Audio(); a.muted = true; a.srcObject = stream; a.play().catch(() => {});   // Chrome only feeds Web Audio from a remote stream that is attached to an element
+        const a = new Audio(); a.volume = 0; a.srcObject = stream; a.play().catch(() => {});   // Chrome only feeds Web Audio from a remote stream that is attached to an element
         const src = ctx.createMediaStreamSource(stream);
         src.connect(mix);
         const an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an);   // one meter per track, to see which one carries sound
@@ -97,6 +100,16 @@
         let pk = 0; for (const v of m.data) pk = Math.max(pk, Math.abs(v - 128));
         return `#${i + 1} ${m.t.readyState}${m.t.muted ? " muted" : ""} ${pk}`;
       }).join(" | ");
+      Promise.all([...tracks.entries()].map(async ([i, t]) => {
+        const r = receivers.get(t);
+        if (!r) return `#${i + 1} no receiver`;
+        try {
+          const rep = await r.getStats();
+          let line = `#${i + 1} no stats`;
+          rep.forEach(x => { if (x.type === "inbound-rtp") line = `#${i + 1} pkts ${x.packetsReceived} level ${(x.audioLevel ?? 0).toFixed(3)} energy ${(x.totalAudioEnergy ?? 0).toFixed(3)}`; });
+          return line;
+        } catch { return `#${i + 1} stats error`; }
+      })).then(rows => push({ rtp: rows.join(" | ") }));
       const p = { src: `${tracks.length} meeting audio tracks seen, ${connected} connected, audio engine ${ctx.state}`, lvl };
       if (peak > 3 && !heardSound) { heardSound = true; p.audio = "Receiving sound"; }
       else if (!heardSound && connected) p.audio = "Connected, waiting for someone to speak";
