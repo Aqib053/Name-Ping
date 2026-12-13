@@ -180,7 +180,7 @@ function removeBubble() { clearTimeout(bubbleTimer); bubble?.remove(); bubble = 
 function renderPill() {
   if (!bubble) makeBubble();
   const s = pillState, line = (k, v) => (v ? `<br>${k}: ${esc(v)}` : "");
-  panelEl.innerHTML = "<b>Name Ping</b>" + line("Listening for", s.names) + line("Audio", s.audio) + line("Found", s.src) + line("Track levels", s.lvl) + line("Network audio", s.rtp) +
+  panelEl.innerHTML = "<b>Name Ping</b>" + line("Listening for", s.names) + line("Audio", s.audio) + line("Found", s.src) + line("Track levels", s.lvl) + line("Peak", s.peak) + line("Network audio", s.rtp) +
     line("Speech", s.rec) + line("Heard", s.heard) + line("Alerts requested", s.sent) + line("Last alert", s.note) +
     (s.err ? `<br><span class="e">${esc(s.err)}</span>` : "") +
     `<br><button id="go" style="margin-top:8px;font:inherit;border:0;border-radius:8px;padding:6px 10px;cursor:pointer;background:#f08a4b;color:#1a1612;font-weight:600">${inPage ? "Stop listening" : "Start listening"}</button>`;

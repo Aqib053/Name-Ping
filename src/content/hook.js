@@ -42,7 +42,7 @@
   function start(names) {
     emit("started", {});
     if (eng) return;
-    const st = { names: names.split(",").map(n => n.trim()).filter(Boolean).join(", "), audio: "Waiting for meeting audio", rec: "Starting", heard: "", sent: "", src: "", lvl: "", rtp: "", err: "" };
+    const st = { names: names.split(",").map(n => n.trim()).filter(Boolean).join(", "), audio: "Waiting for meeting audio", rec: "Starting", heard: "", sent: "", src: "", lvl: "", rtp: "", peak: "", err: "" };
     const push = p => { Object.assign(st, p); emit("status", st); };
     const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Rec) return push({ rec: "", err: "This Chrome has no speech recognition." });
@@ -53,6 +53,7 @@
     const analyser = ctx.createAnalyser(); analyser.fftSize = 512; mix.connect(analyser);
     const data = new Uint8Array(analyser.fftSize);
     const meters = [];
+    let maxLevel = 0, maxEnergy = 0;
     let connected = 0, heardSound = false, fatal = false, sent = 0, counts = {};
 
     const connect = t => {
@@ -110,7 +111,8 @@
           return line;
         } catch { return `#${i + 1} stats error`; }
       })).then(rows => push({ rtp: rows.join(" | ") }));
-      const p = { src: `${tracks.length} meeting audio tracks seen, ${connected} connected, audio engine ${ctx.state}`, lvl };
+      const p = { peak: `highest level so far ${maxLevel}`, src: `${tracks.length} meeting audio tracks seen, ${connected} connected, audio engine ${ctx.state}`, lvl };
+      maxLevel = Math.max(maxLevel, peak, ...meters.map(m => { m.an.getByteTimeDomainData(m.data); let q = 0; for (const v of m.data) q = Math.max(q, Math.abs(v - 128)); return q; }));
       if (peak > 3 && !heardSound) { heardSound = true; p.audio = "Receiving sound"; }
       else if (!heardSound && connected) p.audio = "Connected, waiting for someone to speak";
       push(p);
