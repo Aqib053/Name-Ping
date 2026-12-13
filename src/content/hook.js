@@ -2,33 +2,39 @@
 // It collects the remote audio tracks (what other people say), mixes them, and runs
 // speech recognition on the mix. content.js starts and stops it and shows the status.
 (() => {
-  if (window.__namePingHook) return;
-  window.__namePingHook = true;
+  // A newer copy (after an extension reload) takes over from an older one in the same page.
+  const me = {};
+  window.__namePingActive = me;
+  const mine = () => window.__namePingActive === me;
 
-  const tracks = [];                 // every remote audio track Meet has received so far
+  const tracks = window.__namePingTracks || (window.__namePingTracks = []);   // every remote audio track Meet has received
   const onTrack = new Set();
   const addTrack = t => {
     if (!t || t.kind !== "audio" || tracks.includes(t)) return;
     tracks.push(t);
     onTrack.forEach(f => f(t));
   };
-  for (const key of ["RTCPeerConnection", "webkitRTCPeerConnection"]) {
-    const Orig = window[key];
-    if (!Orig) continue;
-    const Patched = function (...args) {
-      const pc = new Orig(...args);
-      pc.addEventListener("track", e => addTrack(e.track));
-      return pc;
-    };
-    Patched.prototype = Orig.prototype;
-    Object.setPrototypeOf(Patched, Orig);
-    window[key] = Patched;
+  if (!window.__namePingPatched) {
+    window.__namePingPatched = true;
+    for (const key of ["RTCPeerConnection", "webkitRTCPeerConnection"]) {
+      const Orig = window[key];
+      if (!Orig) continue;
+      const Patched = function (...args) {
+        const pc = new Orig(...args);
+        pc.addEventListener("track", e => window.__namePingAdd && window.__namePingAdd(e.track));
+        return pc;
+      };
+      Patched.prototype = Orig.prototype;
+      Object.setPrototypeOf(Patched, Orig);
+      window[key] = Patched;
+    }
   }
+  window.__namePingAdd = t => { if (mine()) addTrack(t); };
 
   const emit = (type, obj) => window.dispatchEvent(new CustomEvent("np-" + type, { detail: JSON.stringify(obj) }));
   let eng = null;
-  addEventListener("np-start", e => start(String(e.detail || "")));
-  addEventListener("np-stop", () => eng?.stop());
+  addEventListener("np-start", e => { if (mine()) start(String(e.detail || "")); });
+  addEventListener("np-stop", () => { if (mine()) eng?.stop(); });
 
   function start(names) {
     emit("started", {});
