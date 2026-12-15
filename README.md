@@ -2,7 +2,7 @@
 
 A Chrome extension that beeps and shows a notification when someone says your name in a live Google Meet. Use it when you are muted or not paying attention and want to know the moment you are called.
 
-> Early version (v0.3.1). It has not been tested in many live calls yet.
+> Early version (v0.12.0). It has not been tested in many live calls yet.
 
 ## Download
 
@@ -30,6 +30,16 @@ You need Google Chrome 139 or newer.
 After this, Name Ping shows in the list, and its icon appears in the top right corner of Chrome (circled in red below).
 
 <img src="docs/images/extensions-window.png" alt="The Chrome extensions page with the Name Ping icon circled in the top right corner of the toolbar" width="800">
+
+## Updating
+
+Name Ping does not update itself. When a new version is released:
+
+1. Download the new ZIP, or run `git pull` in your folder.
+2. Open `chrome://extensions` and click the reload icon on Name Ping.
+3. Refresh your Meet tab.
+
+To get an email for each release, open the repo on GitHub and choose **Watch → Custom → Releases**.
 
 ## First time setup
 
@@ -63,7 +73,7 @@ Chrome only allows tab audio to be captured after you click, so listening can ne
 - **Captions:** if Meet captions are on, Name Ping reads the caption text.
 - **Meeting audio:** if captions are off, it takes the sound of the Meet tab and turns it into text with Chrome's speech recognition.
 
-Both run together. A name of 5 letters or more can be one letter off, so small spelling mistakes still match. Alerts are limited to one every 8 seconds.
+Both run together. Matching is fuzzy: spelling slips (names of 4+ letters can be one or two letters off), sound-alikes (Aqib, Akeep, Aqeeb) and names split across words ("a keep") all match. It looks at up to 5 guesses per phrase from speech recognition. Alerts are limited to one every 8 seconds.
 
 ## Privacy
 
